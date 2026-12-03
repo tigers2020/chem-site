@@ -23,6 +23,7 @@ cargo test    # 계산 로직 7개 테스트: 위키 수치(캡당 Vial 6.8개, 
 - `src/calc.rs` — 순수 계산 로직과 상수. 게임 패치로 수치가 바뀌면 이 파일만 고치면 됩니다.
 - `src/main.rs` — Leptos UI (탭 5개, 공통 장비 설정, 체크리스트)
 - `style.css`, `index.html` — Trunk 진입점
+- `game/` — Probably Stolen 스프라이트·Steam 라이브러리 아트 (팬 도구 장식용). 저작권은 원작자 소유.
 
 ## 수치 출처
 

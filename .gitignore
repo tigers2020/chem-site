@@ -2,6 +2,8 @@
 /dist/
 /dist_release/
 /dgx/
+/_extract/
+/public/
 *.log
 build_log.txt
 deploy_log.txt

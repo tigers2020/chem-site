@@ -94,13 +94,13 @@ fn App() -> impl IntoView {
         RwSignal::new(false),
     ];
 
-    let tab_names: [TxText; 6] = [
-        |t| format!("① {}", t.t("dream_dust")),
-        |t| format!("② {}", t.t("nightmare_dust")),
-        |t| format!("③ {}", t.t("caffeine_pill")),
-        |t| format!("④ {}", t.t("nomore_injector")),
-        |t| format!("⑤ {}", t.t("phanta_pill")),
-        |t| format!("? {}", t.s("도움말", "Help")),
+    let tab_items: [(TxText, Option<&'static str>); 6] = [
+        (|t| format!("① {}", t.t("dream_dust")), Some("game/dream-dust.png")),
+        (|t| format!("② {}", t.t("nightmare_dust")), Some("game/nightmare-dust.png")),
+        (|t| format!("③ {}", t.t("caffeine_pill")), Some("game/caffeine.png")),
+        (|t| format!("④ {}", t.t("nomore_injector")), Some("game/nomore.png")),
+        (|t| format!("⑤ {}", t.t("phanta_pill")), Some("game/phanta.png")),
+        (|t| format!("? {}", t.s("도움말", "Help")), Some("game/medical.png")),
     ];
 
     let go = move |dest: Section| {
@@ -115,17 +115,23 @@ fn App() -> impl IntoView {
 
     view! {
         <div class="topbar">
+            <button class="brand-mark" type="button" on:click=move |_| go(Section::Home) aria-label="Probably Stolen">
+                <img class="px brand-mark-img" src="game/logo-mark.png" width="36" height="36" alt="" />
+            </button>
             <nav class="site-nav">
                 <button class:active=move || section.get() == Section::Home on:click=move |_| go(Section::Home)>
                     {move || tx.with(|t| t.s("메인", "Home"))}
                 </button>
                 <button class:active=move || section.get() == Section::Chem on:click=move |_| go(Section::Chem)>
+                    <img class="px nav-ico" src="game/chemist-nav.png" width="18" height="18" alt="" />
                     {move || tx.with(|t| t.s("화학", "Chemistry"))}
                 </button>
                 <button class:active=move || section.get() == Section::Brew on:click=move |_| go(Section::Brew)>
+                    <img class="px nav-ico" src="game/brew-nav.png" width="18" height="18" alt="" />
                     {move || tx.with(|t| t.s("양조", "Brewing"))}
                 </button>
                 <button class:active=move || section.get() == Section::Grow on:click=move |_| go(Section::Grow)>
+                    <img class="px nav-ico" src="game/grow-nav.png" width="18" height="18" alt="" />
                     {move || tx.with(|t| t.s("수경", "Hydroponics"))}
                 </button>
             </nav>
@@ -146,35 +152,58 @@ fn App() -> impl IntoView {
             </label>
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Home { "block" } else { "none" }>
-            <header class="home">
-                <h1>"Probably Stolen"</h1>
-                <p class="sub">{move || tx.with(|t| t.s(
-                    "화학, 양조, 수경을 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
-                    "Chemistry, brewing and hydroponics are separate pages. Open one with a button, and come back with the menu above.",
-                ))}</p>
-                <div class="home-links">
-                    <button class="home-link chem" type="button" on:click=move |_| go(Section::Chem)>
-                        <span class="home-title">{move || tx.with(|t| t.s("화학 계산기", "Chemistry calculator"))}</span>
-                        <span class="home-copy">{move || tx.with(|t| t.s(
-                            "드림 더스트부터 판타까지. 넣을 양과 지금 할 일.",
-                            "Dream Dust through Phanta. Amounts and what to do now.",
-                        ))}</span>
-                    </button>
-                    <button class="home-link brew" type="button" on:click=move |_| go(Section::Brew)>
-                        <span class="home-title">{move || tx.with(|t| t.s("양조", "Brewing"))}</span>
-                        <span class="home-copy">{move || tx.with(|t| t.s(
-                            "베리, 물, 숙성으로 효모별 등급과 예상 이익.",
-                            "Grade and expected profit by yeast from berries, water and aging.",
-                        ))}</span>
-                    </button>
-                    <button class="home-link grow" type="button" on:click=move |_| go(Section::Grow)>
-                        <span class="home-title">{move || tx.with(|t| t.s("수경 재배", "Hydroponics"))}</span>
-                        <span class="home-copy">{move || tx.with(|t| t.s(
-                            "기계 값으로 작물별 밤, 수확, 예상 이익.",
-                            "Nights, harvest and expected profit by crop from the machine.",
-                        ))}</span>
-                    </button>
+        <div class="page home-page" style:display=move || if section.get() == Section::Home { "block" } else { "none" }>
+            <header class="home-hero">
+                <div class="home-hero-media" aria-hidden="true">
+                    <img class="home-hero-img" src="game/hero.jpg" alt="" />
+                </div>
+                <div class="home-hero-veil" aria-hidden="true"></div>
+                <div class="home-hero-copy">
+                    <img class="home-logo" src="game/logo.png" width="220" height="220" alt="Probably Stolen" />
+                    <p class="sub">{move || tx.with(|t| t.s(
+                        "화학, 양조, 수경을 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
+                        "Chemistry, brewing and hydroponics are separate pages. Open one with a button, and come back with the menu above.",
+                    ))}</p>
+                    <div class="home-links">
+                        <button class="home-link chem" type="button" on:click=move |_| go(Section::Chem)>
+                            <img class="px home-ico" src="game/chemist.png" width="40" height="40" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("화학 계산기", "Chemistry calculator"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "드림 더스트부터 판타까지. 넣을 양과 지금 할 일.",
+                                    "Dream Dust through Phanta. Amounts and what to do now.",
+                                ))}</span>
+                            </span>
+                            <span class="home-thumbs" aria-hidden="true">
+                                <img class="px" src="game/dream-dust.png" width="24" height="24" alt="" />
+                                <img class="px" src="game/nightmare-dust.png" width="24" height="24" alt="" />
+                                <img class="px" src="game/caffeine.png" width="24" height="24" alt="" />
+                                <img class="px" src="game/phanta.png" width="24" height="24" alt="" />
+                            </span>
+                        </button>
+                        <button class="home-link brew" type="button" on:click=move |_| go(Section::Brew)>
+                            <img class="px home-ico" src="game/wine-berry.png" width="40" height="40" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("양조", "Brewing"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "베리, 물, 숙성으로 효모별 등급과 예상 이익.",
+                                    "Grade and expected profit by yeast from berries, water and aging.",
+                                ))}</span>
+                            </span>
+                            <img class="px home-side" src="game/yeast.png" width="28" height="56" alt="" />
+                        </button>
+                        <button class="home-link grow" type="button" on:click=move |_| go(Section::Grow)>
+                            <img class="px home-ico" src="game/hydroponic.png" width="40" height="52" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("수경 재배", "Hydroponics"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "기계 값으로 작물별 밤, 수확, 예상 이익.",
+                                    "Nights, harvest and expected profit by crop from the machine.",
+                                ))}</span>
+                            </span>
+                            <img class="px home-side" src="game/dream-cap.png" width="28" height="36" alt="" />
+                        </button>
+                    </div>
                 </div>
             </header>
         </div>
@@ -183,16 +212,18 @@ fn App() -> impl IntoView {
         {move || seen_chem.get().then(|| view! {
         <header>
             <div class="title-row">
+                <img class="px title-ico" src="game/chem-finisher.png" width="48" height="48" alt="" />
                 <h1>{move || tx.with(|t| t.s("화학", "Chemistry"))}</h1>
             </div>
         </header>
 
         <nav class="tabs">
-            {tab_names.into_iter().enumerate().map(|(i, f)| view! {
+            {tab_items.into_iter().enumerate().map(|(i, (f, icon))| view! {
                 <button class:active=move || tab.get() == i class:help-tab=i == 5 on:click=move |_| {
                     seen[i].set(true);
                     tab.set(i);
                 }>
+                    {icon.map(|src| view! { <img class="px tab-ico" src=src width="22" height="22" alt="" /> })}
                     {move || tx.with(|t| f(t))}
                 </button>
             }).collect_view()}
@@ -238,8 +269,8 @@ fn App() -> impl IntoView {
         </details>
 
         <footer>{move || tx.with(|t| t.s(
-            "수치 출처: probablystolen.wiki.gg/wiki/Chemistry (주), 성분 위키, xpjournal.com, treyexgaming.com, prodigygamers.com 외. 2026-12-03 기준 — 게임 패치로 바뀔 수 있음. 가치 = 기본가 × 등급 배수 (밀수품·소매 할증 제외).",
-            "Figures from probablystolen.wiki.gg/wiki/Chemistry (main), the component pages, xpjournal.com, treyexgaming.com, prodigygamers.com and others. As of 2026-12-03 — may change with game patches. Value = base price × grade multiplier (contraband and retail markups excluded).",
+            "수치 출처: probablystolen.wiki.gg/wiki/Chemistry (주), 성분 위키, xpjournal.com, treyexgaming.com, prodigygamers.com 외. 2026-12-03 기준 — 게임 패치로 바뀔 수 있음. 가치 = 기본가 × 등급 배수 (밀수품·소매 할증 제외). 아이콘·히어로 이미지는 Probably Stolen 게임 자산(팬 도구 용도, 저작권은 원작자 소유).",
+            "Figures from probablystolen.wiki.gg/wiki/Chemistry (main), the component pages, xpjournal.com, treyexgaming.com, prodigygamers.com and others. As of 2026-12-03 — may change with game patches. Value = base price × grade multiplier (contraband and retail markups excluded). Icons and hero art are Probably Stolen game assets (fan tool use; rights stay with the owners).",
         ))}</footer>
         })}
         </div>
@@ -491,7 +522,13 @@ fn StepSlot(
 
 /// 왼쪽: 입력 + 투입량 + 결과 / 오른쪽: 수치가 들어간 공정 체크리스트
 #[component]
-fn ProductLayout(title: TxText, temp: TxText, out: Memo<Output>, inputs: AnyView) -> impl IntoView {
+fn ProductLayout(
+    title: TxText,
+    temp: TxText,
+    out: Memo<Output>,
+    inputs: AnyView,
+    #[prop(optional)] icon: Option<&'static str>,
+) -> impl IntoView {
     let tx = use_tx();
     let checked = RwSignal::new(vec![false; 16]);
     let reagents = Memo::new(move |_| out.with(|o| o.reagents.clone()));
@@ -525,6 +562,7 @@ fn ProductLayout(title: TxText, temp: TxText, out: Memo<Output>, inputs: AnyView
     view! {
         <div class="product">
             <div class="product-head">
+                {icon.map(|src| view! { <img class="px product-ico" src=src width="40" height="40" alt="" /> })}
                 <h2>{move || tx.with(|t| title(t))}</h2>
                 <span class="temp big">{move || tx.with(|t| temp(t))}</span>
                 <div class="goal">
@@ -726,15 +764,21 @@ fn BrewPage() -> impl IntoView {
     let hint_synth: TxText = |t| t.s("합성 효모 항목에 가격이 없어서 0입니다. 아는 값으로 바꾸세요.", "The synthetic yeast page lists no price, so this is 0. Change it if you know the price.");
     view! {
         <header>
-            <h1>{move || tx.with(|t| t.s("양조", "Brewing"))}</h1>
+            <div class="title-row">
+                <img class="px title-ico" src="game/wine-berry.png" width="48" height="48" alt="" />
+                <h1>{move || tx.with(|t| t.s("양조", "Brewing"))}</h1>
+            </div>
         </header>
         <div class="product brew">
             <section class="board">
                 <header class="board-head">
-                    <h2>{move || {
-                        let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                        tx.with(|t| yeast_name(t, i))
-                    }}</h2>
+                    <div class="board-title">
+                        <img class="px board-ico" src="game/yeast.png" width="28" height="56" alt="" />
+                        <h2>{move || {
+                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
+                            tx.with(|t| yeast_name(t, i))
+                        }}</h2>
+                    </div>
                     <p class="board-note">{move || {
                         let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
                         let best = rows.with(|r| best_brew(r));
@@ -1124,15 +1168,21 @@ fn GrowPage() -> impl IntoView {
     let hint_filter: TxText = |t| t.s("하이드로리드. 효능 -15. 필터 개수는 이 모듈 수입니다.", "Hydroreed. Efficiency -15. Filter count is this module count.");
     view! {
         <header>
-            <h1>{move || tx.with(|t| t.s("수경 재배", "Hydroponics"))}</h1>
+            <div class="title-row">
+                <img class="px title-ico" src="game/hydroponic.png" width="40" height="52" alt="" />
+                <h1>{move || tx.with(|t| t.s("수경 재배", "Hydroponics"))}</h1>
+            </div>
         </header>
         <div class="product brew">
             <section class="board">
                 <header class="board-head">
-                    <h2>{move || {
-                        let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                        tx.with(|t| crop_name(t, i))
-                    }}</h2>
+                    <div class="board-title">
+                        <img class="px board-ico tall" src="game/dream-cap.png" width="28" height="36" alt="" />
+                        <h2>{move || {
+                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
+                            tx.with(|t| crop_name(t, i))
+                        }}</h2>
+                    </div>
                     <p class="board-note">{move || {
                         let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
                         let best = rows.with(|r| best_grow(r));
@@ -1328,7 +1378,7 @@ fn DreamPage(equip: Memo<Equip>) -> impl IntoView {
         </details>
     }.into_any();
     view! {
-        <ProductLayout title=|t| format!("① {}", t.t("dream_dust")) temp=|t| t.s("40~49°C · 50°C 금지", "40–49°C · never 50°C") out=out inputs=inputs />
+        <ProductLayout title=|t| format!("① {}", t.t("dream_dust")) temp=|t| t.s("40~49°C · 50°C 금지", "40–49°C · never 50°C") out=out inputs=inputs icon="game/dream-dust.png" />
     }
 }
 
@@ -1358,7 +1408,7 @@ fn NightPage(equip: Memo<Equip>) -> impl IntoView {
     }.into_any();
     view! {
         <ProductLayout title=|t| format!("② {}", t.t("nightmare_dust"))
-            temp=|t| tr!(t, "40~49°C · {} 50°C부터 분해", "40–49°C · {} breaks down from 50°C", t.t("extract")) out=out inputs=inputs />
+            temp=|t| tr!(t, "40~49°C · {} 50°C부터 분해", "40–49°C · {} breaks down from 50°C", t.t("extract")) out=out inputs=inputs icon="game/nightmare-dust.png" />
     }
 }
 
@@ -1393,7 +1443,7 @@ fn CafPage(equip: Memo<Equip>) -> impl IntoView {
         </details>
     }.into_any();
     view! {
-        <ProductLayout title=|t| format!("③ {}", t.t("caffeine_pill")) temp=|t| t.s("50~78°C · 합법", "50–78°C · legal") out=out inputs=inputs />
+        <ProductLayout title=|t| format!("③ {}", t.t("caffeine_pill")) temp=|t| t.s("50~78°C · 합법", "50–78°C · legal") out=out inputs=inputs icon="game/caffeine.png" />
     }
 }
 
@@ -1435,7 +1485,7 @@ fn NomPage(equip: Memo<Equip>) -> impl IntoView {
     }.into_any();
     view! {
         <ProductLayout title=|t| format!("④ {}", t.t("nomore_injector"))
-            temp=|t| tr!(t, "50~55°C · {} ≤10% · 합법", "50–55°C · {} ≤10% · legal", t.t("alcohol")) out=out inputs=inputs />
+            temp=|t| tr!(t, "50~55°C · {} ≤10% · 합법", "50–55°C · {} ≤10% · legal", t.t("alcohol")) out=out inputs=inputs icon="game/nomore.png" />
     }
 }
 
@@ -1463,7 +1513,7 @@ fn PhantaPage(equip: Memo<Equip>) -> impl IntoView {
         </details>
     }.into_any();
     view! {
-        <ProductLayout title=|t| format!("⑤ {}", t.t("phanta_pill")) temp=|t| t.s("120~129°C · 130°C 금지", "120–129°C · never 130°C") out=out inputs=inputs />
+        <ProductLayout title=|t| format!("⑤ {}", t.t("phanta_pill")) temp=|t| t.s("120~129°C · 130°C 금지", "120–129°C · never 130°C") out=out inputs=inputs icon="game/phanta.png" />
     }
 }
 
