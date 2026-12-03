@@ -12,7 +12,8 @@ Thumbs.db
 .trunk/
 .idea/
 .vscode/
-*.wasm
-probably-stolen-chem-*.js
-style-*.css
-!style.css
+/dist/**/*.wasm
+/dist/**/*.js
+/dist/**/style-*.css
+# Keep published Pages assets under docs/
+!/docs/
