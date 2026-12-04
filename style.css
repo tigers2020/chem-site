@@ -203,6 +203,14 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
   min-width: 140px; font-size: 14px; color: var(--text);
 }
 .fish-pop-note { margin: 12px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.fish-pop-sub {
+  display: block; margin-top: 4px;
+  color: var(--muted); font-size: 13px; line-height: 1.35;
+}
+.grow-unified .grow-metrics { margin: 12px 0 4px; }
+.grow-notes { margin-top: 8px; }
+.grow-notes p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.grow-notes .fish-pop-note { margin-top: 0; }
 .home-copy { color: var(--muted); font-size: 15px; }
 .home-thumbs { display: flex; gap: 4px; align-items: center; }
 .home-side { opacity: 0.9; }

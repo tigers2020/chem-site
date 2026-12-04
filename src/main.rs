@@ -1103,10 +1103,10 @@ fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> 
     let active = Signal::derive(move || chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r))));
     view! {
         <section class="panel fish-roster">
-            <h3>{move || tx.with(|t| t.s("작물 · 올려서 상세", "Crops · hover for details"))}</h3>
+            <h3>{move || tx.with(|t| t.s("작물 · 클릭해서 보기", "Crops · click to view"))}</h3>
             <p class="panel-help">{move || tx.with(|t| t.s(
-                "아이콘을 고르면 위 보드가 그 작물로 바뀌고, 아래에 모듈·수확 요령이 나옵니다.",
-                "Pick an icon to drive the board above — module and harvest notes sit below.",
+                "아이콘을 클릭하면 아래 한 칸에 결과·모듈 요령·계산 설명이 같이 나옵니다.",
+                "Click an icon — results, module tips and how the math works share one panel below.",
             ))}</p>
             <div class="fish-grid" role="list">
                 {(0..7).map(|i| {
@@ -1117,8 +1117,6 @@ fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> 
                             class="fish-item"
                             class:on=move || active.get() == i
                             role="listitem"
-                            on:mouseenter=move |_| chosen.set(Some(i))
-                            on:focus=move |_| chosen.set(Some(i))
                             on:click=move |_| chosen.set(Some(i))
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
@@ -1133,34 +1131,70 @@ fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> 
                 {move || {
                     let i = active.get().min(6);
                     let (icon, tag, notes) = GROW_CROP_META[i];
+                    let best = rows.with(|r| best_grow(r));
                     view! {
-                        <div class="fish-detail-inner">
+                        <div class="fish-detail-inner grow-unified">
                             <div class="fish-pop-head">
                                 <img class="px" src=icon width="112" height="63" alt="" />
                                 <div>
                                     <b>{move || tx.with(|t| crop_name(t, i))}</b>
                                     <span>{move || tx.with(|t| tag(t))}</span>
+                                    <span class="fish-pop-sub">{move || tx.with(|t| rows.with(|r| grow_note(t, &r[i], i == best)))}</span>
                                 </div>
                             </div>
-                            <p class="fish-pop-line">{move || tx.with(|t| {
-                                let h = rows.with(|r| grow_harvest(t, &r[i]));
-                                let p = rows.with(|r| grow_profit(t, &r[i]));
-                                t.s(&format!("지금 입력 기준 수확 {h} · 예상 이익 {p}"), &format!("With current inputs: harvest {h} · expected profit {p}"))
-                            })}</p>
-                            <div class="fish-feeds">
-                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("기계", "Machine"))}</span>
-                                <div class="fish-feed-row">
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/hydroponic.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.s("수경 시스템", "Hydroponic system"))}</span>
-                                    </span>
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/grow-dream.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.s("전용 모듈", "Specialist modules"))}</span>
-                                    </span>
+                            <dl class="metrics grow-metrics">
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("예상 이익", "Expected profit"))}</dt>
+                                    <dd><b class="live">{move || tx.with(|t| rows.with(|r| grow_profit(t, &r[i])))}</b></dd>
                                 </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("하룻밤", "Per night"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].per_night) })}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("수확", "Harvest"))}</dt>
+                                    <dd>{move || tx.with(|t| rows.with(|r| grow_harvest(t, &r[i])))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("밤", "Nights"))}</dt>
+                                    <dd>{move || tx.with(|t| rows.with(|r| grow_nights_label(t, &r[i])))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("작업", "Work"))}</dt>
+                                    <dd>{move || rows.with(|r| format!("{}/n", r[i].speed))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("판매", "Sale"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].revenue) })}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("씨앗", "Seed"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].seed_back - r[i].seed_cost) })}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("물", "Water"))}</dt>
+                                    <dd>{move || rows.with(|r| grow_water_label(&r[i]))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("전력", "Power"))}</dt>
+                                    <dd>{move || rows.with(|r| grow_power_label(&r[i]))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("전력비", "Power bill"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].power_cost) })}</dd>
+                                </div>
+                            </dl>
+                            <div class="notes grow-notes">
+                                <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                                <p>{move || tx.with(|t| t.s(
+                                    "이익 = 판매 기본값 + 돌아올 씨앗 기대값 − 심은 씨앗 − 전력비. 물(mL)과 기계 값 300 cr는 이익에서 빼지 않습니다.",
+                                    "Profit = sale base + expected returned seeds − planted seed − power. Water (mL) and the 300 cr machine stay out of profit.",
+                                ))}</p>
+                                <p>{move || tx.with(|t| t.s(
+                                    "블룸베리 이익은 나무가 남은 뒤 수확 기준입니다. 첫 수확에는 씨앗 40 cr가 들어 있습니다.",
+                                    "BloomBerry profit is a later harvest after the bush stays. The first harvest includes the 40 cr seed.",
+                                ))}</p>
                             </div>
-                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
                         </div>
                     }
                 }}
@@ -1617,102 +1651,13 @@ fn GrowPage() -> impl IntoView {
             </div>
         </header>
         <div class="product brew">
-            <section class="board">
-                <header class="board-head">
-                    <div class="board-title">
-                        <img class="px board-ico tall" src="game/dream-cap.png" width="28" height="36" alt="" />
-                        <h2>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            tx.with(|t| crop_name(t, i))
-                        }}</h2>
-                    </div>
-                    <p class="board-note">{move || {
-                        let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                        let best = rows.with(|r| best_grow(r));
-                        tx.with(|t| rows.with(|r| grow_note(t, &r[i], i == best)))
-                    }}</p>
-                </header>
-                <dl class="metrics">
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("예상 이익", "Expected profit"))}</dt>
-                        <dd><b class="live">{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            tx.with(|t| rows.with(|r| grow_profit(t, &r[i])))
-                        }}</b></dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("하룻밤", "Per night"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].per_night) })
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("수확", "Harvest"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            tx.with(|t| rows.with(|r| grow_harvest(t, &r[i])))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("밤", "Nights"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            tx.with(|t| rows.with(|r| grow_nights_label(t, &r[i])))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("작업", "Work"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| format!("{}/n", r[i].speed))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("판매", "Sale"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].revenue) })
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("씨앗", "Seed"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].seed_back - r[i].seed_cost) })
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("물", "Water"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| grow_water_label(&r[i]))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("전력", "Power"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| grow_power_label(&r[i]))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("전력비", "Power bill"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r)));
-                            rows.with(|r| if r[i].stalled { "—".into() } else { cr_text(r[i].power_cost) })
-                        }}</dd>
-                    </div>
-                </dl>
-            </section>
-
             <GrowCropRoster chosen=chosen rows=rows />
 
             <section class="panel">
-                <h3>{move || tx.with(|t| t.s("기계", "Machine"))}</h3>
+                <h3>{move || tx.with(|t| t.s("설정", "Settings"))}</h3>
                 <p class="panel-help">{move || tx.with(|t| t.s(
-                    "0 / 0 / 0, 기계 1대, 건강 100%가 기본 씨앗입니다.",
-                    "0 / 0 / 0 with 1 machine and 100% health is a default seed.",
+                    "성능·효능·품질 0, 기계 1대, 건강 100%가 기본 씨앗입니다. 전용 모듈 %는 위 합계에 직접 더하세요.",
+                    "0 / 0 / 0 with 1 machine and 100% health is a default seed. Add specialist module percents into the totals above.",
                 ))}</p>
                 <div class="fields">
                     <Field label=|t| t.s("성능", "Performance") value=perf unit=pct min=-400.0 max=800.0 signed=true hint=hint_perf />
@@ -1720,12 +1665,6 @@ fn GrowPage() -> impl IntoView {
                     <Field label=|t| t.s("품질", "Quality") value=qual unit=pct min=-400.0 max=800.0 signed=true hint=hint_qual />
                     <Field label=|t| t.s("기계", "Machines") value=machines unit=none max=99.0 hint=hint_mach />
                     <Field label=|t| t.s("건강", "Health") value=health unit=pct max=100.0 hint=hint_health />
-                </div>
-            </section>
-
-            <details class="fold">
-                <summary>{move || tx.with(|t| t.s("전용 모듈과 전력", "Specialist modules and power"))}</summary>
-                <div class="fields">
                     <Field label=|t| t.s("전력 단가", "Power price") value=power_cr unit=cr_unit max=20.0 hint=hint_power />
                     <Field label=|t| t.s("중화", "Neutralizer") value=neutralizer unit=none max=20.0 hint=hint_neu />
                     <Field label=|t| t.s("악몽", "Nightmare") value=nightmare unit=none max=20.0 hint=hint_night />
@@ -1734,25 +1673,7 @@ fn GrowPage() -> impl IntoView {
                     <Field label=|t| t.s("생산", "Production") value=filler_prod unit=none max=20.0 hint=hint_fill />
                     <Field label=|t| t.s("필터", "Filter") value=filters unit=none max=20.0 hint=hint_filter />
                 </div>
-            </details>
-
-            <details class="fold">
-                <summary>{move || tx.with(|t| t.s("계산 설명", "How the numbers work"))}</summary>
-                <div class="notes">
-                    <p>{move || tx.with(|t| t.s(
-                        "예상 이익 = 판매 기본값 + 돌아올 씨앗의 기대값 − 심은 씨앗값 − 전력비.",
-                        "Expected profit is the sale's base value, plus the expected seeds that come back, minus the planted seed and the power bill.",
-                    ))}</p>
-                    <p>{move || tx.with(|t| t.s(
-                        "물은 mL로만 보여 주고 이익에서 빼지 않습니다. 기계 값 300 cr도 수확마다 빼지 않습니다.",
-                        "Water stays in mL and stays out of the profit. The machine's 300 cr price stays out of each harvest.",
-                    ))}</p>
-                    <p>{move || tx.with(|t| t.s(
-                        "블룸베리 이익은 나무가 남은 뒤의 수확입니다. 첫 수확에는 씨앗 40 cr가 들어 있습니다.",
-                        "BloomBerry profit is a later harvest, after the bush is already there. The first harvest includes the 40 cr seed.",
-                    ))}</p>
-                </div>
-            </details>
+            </section>
         </div>
     }
 }
