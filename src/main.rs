@@ -108,15 +108,6 @@ fn App() -> impl IntoView {
         RwSignal::new(false),
     ];
 
-    let tab_items: [(TxText, Option<&'static str>); 6] = [
-        (|t| format!("① {}", t.t("dream_dust")), Some("game/dream-dust.png")),
-        (|t| format!("② {}", t.t("nightmare_dust")), Some("game/nightmare-dust.png")),
-        (|t| format!("③ {}", t.t("caffeine_pill")), Some("game/caffeine.png")),
-        (|t| format!("④ {}", t.t("nomore_injector")), Some("game/nomore.png")),
-        (|t| format!("⑤ {}", t.t("phanta_pill")), Some("game/phanta.png")),
-        (|t| format!("? {}", t.s("도움말", "Help")), Some("game/medical.png")),
-    ];
-
     let go = move |dest: Section| {
         match dest {
             Section::Chem => seen_chem.set(true),
@@ -295,18 +286,6 @@ fn App() -> impl IntoView {
         </header>
 
         <ChemRoster tab=tab seen=seen />
-
-        <nav class="tabs">
-            {tab_items.into_iter().enumerate().map(|(i, (f, icon))| view! {
-                <button class:active=move || tab.get() == i class:help-tab=i == 5 on:click=move |_| {
-                    seen[i].set(true);
-                    tab.set(i);
-                }>
-                    {icon.map(|src| view! { <img class="px tab-ico" src=src width="22" height="22" alt="" /> })}
-                    {move || tx.with(|t| f(t))}
-                </button>
-            }).collect_view()}
-        </nav>
 
         <p class="equip-bar">
             {move || {
@@ -854,6 +833,15 @@ const CHEM_CARDS: &[(&str, TxText, TxText, TxText)] = &[
             "High purity hits toxic/lethal bands. Street grade is usually diluted into the 60s. Diluent and pill counts are estimates.",
         ),
     ),
+    (
+        "game/medical.png",
+        |t| t.s("도움말", "Help"),
+        |t| t.s("용어 · 실측 넣는 법", "Terms · measured values"),
+        |t| t.s(
+            "언어별 용어 표기와 스캐너 실측값을 계산에 넣는 방법을 모았습니다.",
+            "Term labels by language and how to feed scanner measurements into the calculator.",
+        ),
+    ),
 ];
 
 #[component]
@@ -861,10 +849,10 @@ fn ChemRoster(tab: RwSignal<usize>, seen: [RwSignal<bool>; 6]) -> impl IntoView 
     let tx = use_tx();
     view! {
         <section class="panel fish-roster">
-            <h3>{move || tx.with(|t| t.s("제품 · 올려서 상세", "Products · hover for details"))}</h3>
+            <h3>{move || tx.with(|t| t.s("제품 · 클릭해서 열기", "Products · click to open"))}</h3>
             <p class="panel-help">{move || tx.with(|t| t.s(
-                "아이콘을 고르면 아래 탭으로 이동하고, 공정 요약이 나옵니다.",
-                "Pick an icon to open that tab — a short process summary sits below.",
+                "아이콘을 클릭하면 그 계산기로 바뀌고, 아래에 공정 요약이 나옵니다.",
+                "Click an icon to open that calculator — a short process summary sits below.",
             ))}</p>
             <div class="fish-grid" role="list">
                 {CHEM_CARDS.iter().enumerate().map(|(i, (icon, name, tag, _))| {
@@ -877,14 +865,6 @@ fn ChemRoster(tab: RwSignal<usize>, seen: [RwSignal<bool>; 6]) -> impl IntoView 
                             class="fish-item"
                             class:on=move || tab.get() == i
                             role="listitem"
-                            on:mouseenter=move |_| {
-                                seen[i].set(true);
-                                tab.set(i);
-                            }
-                            on:focus=move |_| {
-                                seen[i].set(true);
-                                tab.set(i);
-                            }
                             on:click=move |_| {
                                 seen[i].set(true);
                                 tab.set(i);
@@ -900,10 +880,8 @@ fn ChemRoster(tab: RwSignal<usize>, seen: [RwSignal<bool>; 6]) -> impl IntoView 
             <div class="fish-detail" aria-live="polite">
                 {move || {
                     let i = tab.get().min(CHEM_CARDS.len().saturating_sub(1));
-                    if i >= CHEM_CARDS.len() {
-                        return view! { <div></div> }.into_any();
-                    }
                     let (icon, name, tag, notes) = CHEM_CARDS[i];
+                    let show_gear = i < 5;
                     view! {
                         <div class="fish-detail-inner">
                             <div class="fish-pop-head">
@@ -913,26 +891,28 @@ fn ChemRoster(tab: RwSignal<usize>, seen: [RwSignal<bool>; 6]) -> impl IntoView 
                                     <span>{move || tx.with(|t| tag(t))}</span>
                                 </div>
                             </div>
-                            <div class="fish-feeds">
-                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("장비", "Gear"))}</span>
-                                <div class="fish-feed-row">
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/chem-blender.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.t("blender"))}</span>
-                                    </span>
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/chem-evaporator.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.t("evaporator"))}</span>
-                                    </span>
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/chem-finisher-ico.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.t("chem_finisher"))}</span>
-                                    </span>
+                            {show_gear.then(|| view! {
+                                <div class="fish-feeds">
+                                    <span class="fish-feeds-lab">{move || tx.with(|t| t.s("장비", "Gear"))}</span>
+                                    <div class="fish-feed-row">
+                                        <span class="fish-feed">
+                                            <img class="px" src="game/chem-blender.png" width="36" height="28" alt="" />
+                                            <span>{move || tx.with(|t| t.t("blender"))}</span>
+                                        </span>
+                                        <span class="fish-feed">
+                                            <img class="px" src="game/chem-evaporator.png" width="36" height="28" alt="" />
+                                            <span>{move || tx.with(|t| t.t("evaporator"))}</span>
+                                        </span>
+                                        <span class="fish-feed">
+                                            <img class="px" src="game/chem-finisher-ico.png" width="36" height="28" alt="" />
+                                            <span>{move || tx.with(|t| t.t("chem_finisher"))}</span>
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
+                            })}
                             <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
                         </div>
-                    }.into_any()
+                    }
                 }}
             </div>
         </section>
