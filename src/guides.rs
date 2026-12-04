@@ -1,0 +1,315 @@
+//! Step-by-step guides for Junker, Aquafarmer, and Rat Wrangler loops.
+//! Numbers come from community/wiki write-ups of the 1.0 Station build (2026-12).
+//! Junker as a starting specialization is still WIP; the junk/furnace/scavenger loop is playable.
+
+use crate::{use_tx, TxText};
+use leptos::prelude::*;
+
+#[component]
+fn GuideShell(
+    title: TxText,
+    blurb: TxText,
+    icon: &'static str,
+    note: TxText,
+    steps: Vec<(TxText, TxText)>,
+    tips: Vec<TxText>,
+) -> impl IntoView {
+    let tx = use_tx();
+    let checked = RwSignal::new(vec![false; steps.len().max(16)]);
+    let n = steps.len();
+    view! {
+        <header>
+            <div class="title-row">
+                <img class="px title-ico" src=icon width="48" height="48" alt="" />
+                <h1>{move || tx.with(|t| title(t))}</h1>
+            </div>
+            <p class="sub">{move || tx.with(|t| blurb(t))}</p>
+        </header>
+        <div class="product">
+            <div class="product-head">
+                <h2>{move || tx.with(|t| t.s("단계별 가이드", "Step-by-step guide"))}</h2>
+                <button class="reset" on:click=move |_| checked.set(vec![false; n.max(16)])>
+                    {move || tx.with(|t| t.s("체크 초기화", "Reset checks"))}
+                </button>
+            </div>
+            <p class="say">{move || tx.with(|t| note(t))}</p>
+            <ol class="steps">
+                {steps.into_iter().enumerate().map(|(i, (head, detail))| {
+                    let done = Signal::derive(move || checked.with(|c| c.get(i).copied().unwrap_or(false)));
+                    let now = Signal::derive(move || {
+                        checked.with(|c| {
+                            (0..i).all(|j| c.get(j).copied().unwrap_or(false))
+                                && !c.get(i).copied().unwrap_or(false)
+                        })
+                    });
+                    view! {
+                        <li class:done=move || done.get() class:now=move || now.get()>
+                            <label>
+                                <input type="checkbox"
+                                    prop:checked=move || done.get()
+                                    on:change=move |_| checked.update(|c| {
+                                        if c.len() <= i { c.resize(i + 1, false); }
+                                        c[i] = !c[i];
+                                    }) />
+                                <span class="num">{i + 1}</span>
+                                <span class="body">
+                                    {move || now.get().then(|| view! {
+                                        <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
+                                    })}
+                                    <b>{move || tx.with(|t| head(t))}</b>
+                                    <br />
+                                    <span class="detail">{move || tx.with(|t| detail(t))}</span>
+                                </span>
+                            </label>
+                        </li>
+                    }
+                }).collect_view()}
+            </ol>
+            <section class="panel">
+                <h3>{move || tx.with(|t| t.s("팁", "Tips"))}</h3>
+                <div class="notes">
+                    {tips.into_iter().map(|tip| view! {
+                        <p>{move || tx.with(|t| tip(t))}</p>
+                    }).collect_view()}
+                </div>
+            </section>
+        </div>
+    }
+}
+
+/// 고물상 / Junker · scavenger + furnace loop (specialization still WIP).
+#[component]
+pub fn JunkPage() -> impl IntoView {
+    let steps: Vec<(TxText, TxText)> = vec![
+        (
+            |t| t.s("스크랩 공급부터 잡기", "Secure a scrap supply"),
+            |t| t.s(
+                "인트로 2일차 Junker 방문(도매 할인)과 5일차 스캐빈저 스크랩 거래를 챙기세요. 하층 손님 중 Junker는 스크랩 3~4, 전선·필라멘트·전자부품을 팝니다.",
+                "Take the Day-2 Junker intro visit (wholesale discount) and the Day-5 scavenger scrap trade. Lower-Level Junkers sell 3–4 Scrap Metal plus wire, filament and electronics.",
+            ),
+        ),
+        (
+            |t| t.s("용광로와 전원 준비", "Set up the Furnace and power"),
+            |t| t.s(
+                "용광로를 두고 Energy Cell(또는 전력)을 넣으세요. 전원·출력 칸이 막히면 밤새 아무 것도 안 나옵니다.",
+                "Place a Furnace and fit an Energy Cell (or grid power). No power or a blocked output means nothing overnight.",
+            ),
+        ),
+        (
+            |t| t.s("정크 → 스크랩 (모듈 밤)", "Junk → scrap (module night)"),
+            |t| t.s(
+                "Furnace Module (Junk Processing)를 끼우고 정크 6개를 넣으세요. 그 밤에는 일반 제련 레시피를 비워 두세요. 모듈은 6 Junk → 4 Scrap Metal입니다.",
+                "Install Furnace Module (Junk Processing) and load 6 Junk. Leave normal smelting empty that night. The module turns 6 Junk into 4 Scrap Metal.",
+            ),
+        ),
+        (
+            |t| t.s("스크랩 → 잉곳 (제련 밤)", "Scrap → ingot (smelt night)"),
+            |t| t.s(
+                "스크랩 금속 2개(또는 광석 2개)를 넣고 하룻밤 돌리세요. 광석이 순도가 더 높습니다. Flux는 순도를 올릴 때만 쓰세요.",
+                "Load two Scrap Metal (or two Metal Ore) and sleep. Ore makes a higher-purity ingot. Use Flux only when the purity upgrade is worth it.",
+            ),
+        ),
+        (
+            |t| t.s("덤핑 그라운드 수색", "Scavenge the Dumping Grounds"),
+            |t| t.s(
+                "영업 후 덤프를 수색하면 스크랩·정크가 나옵니다. Plasma Cutter·Scav Scanner를 가져가면 스크랩 확률이 크게 오릅니다.",
+                "After hours, search the Dumping Grounds for scrap and junk. Bring a Plasma Cutter and Scav Scanner to raise scrap odds a lot.",
+            ),
+        ),
+        (
+            |t| t.s("재료 손님에게 팔기", "Sell to material buyers"),
+            |t| t.s(
+                "잉곳·스크랩·전선·필라멘트를 재료 손님/제작 루프에 넘기세요. 물질(Substance)을 사 가려는 Junker에게는 싸게 넘기지 말고 여유 분만 파세요.",
+                "Feed ingots, scrap, wire and filament into crafting or material buyers. Junkers also buy substances cheap — only sell surplus.",
+            ),
+        ),
+    ];
+    let tips: Vec<TxText> = vec![
+        |t| t.s(
+            "같은 밤에 제련과 정크 처리는 동시에 안 됩니다. 제련이 우선입니다.",
+            "Smelting and junk processing do not run the same night. Smelting wins.",
+        ),
+        |t| t.s(
+            "시작 직업 Junker(용광로·스캐빈저 평판·스캐 장비)는 로드맵상 추후 해금 예정입니다.",
+            "The Junker start (furnace, scavenger rep, scav gear) is still marked Coming Soon on the roadmap.",
+        ),
+        |t| t.s(
+            "수치 출처: probablystolen.wiki.gg (Scrap Metal, Furnace Module), furnace/junk 가이드. 패치로 바뀔 수 있습니다.",
+            "Figures from probablystolen.wiki.gg (Scrap Metal, Furnace Module) and furnace/junk guides. Patches may change them.",
+        ),
+    ];
+    view! {
+        <GuideShell
+            title=|t| t.s("고물상", "Junker")
+            blurb=|t| t.s(
+                "고물·스크랩·용광로 루프입니다. 시작 직업 ‘Junker’는 아직 Coming Soon이지만, 스크랩 매입·정크 처리·제련은 지금도 됩니다.",
+                "Junk, scrap and furnace loop. The Junker start is still Coming Soon, but buying scrap, processing junk and smelting already work.",
+            )
+            icon="game/junk.png"
+            note=|t| t.s(
+                "목표: 정크/스크랩을 모아 잉곳으로 바꾸고, 재료 손님과 스캐빈저 평판을 굴립니다.",
+                "Goal: turn junk and scrap into ingots, and keep material buyers and scavenger reputation moving.",
+            )
+            steps=steps
+            tips=tips
+        />
+    }
+}
+
+/// 양식업자 / Aquafarmer.
+#[component]
+pub fn AquaPage() -> impl IntoView {
+    let steps: Vec<(TxText, TxText)> = vec![
+        (
+            |t| t.s("RAS 배치와 전원", "Place the RAS and power it"),
+            |t| t.s(
+                "시작 시 Shabby RAS 2대(각각 물탱크·Energy Cell 50)를 두세요. 물이 부족하면 알·치어가 죽습니다. Ghostwater 주전자 2개가 따라옵니다.",
+                "Place the two Shabby RAS units (each with a water tank and a 50-charge Energy Cell). Low water kills roe and fry. You also get two Ghostwater jugs.",
+            ),
+        ),
+        (
+            |t| t.s("암수·알 넣기", "Stock the pair and roe"),
+            |t| t.s(
+                "성어 암수 틸라피아와 수정란을 탱크에 넣으세요. 같은 종 수컷이 있어야 알이 수정됩니다.",
+                "Put the adult male and female Tilapia plus the fertilized roe in a tank. A fed adult male of the same species fertilizes plain roe.",
+            ),
+        ),
+        (
+            |t| t.s("사료 디스펜서 채우기", "Fill the feed dispenser"),
+            |t| t.s(
+                "Industrial Fish Feed를 디스펜서에 넣으세요. 배고픈 잡식/육식어는 알·치어·작은 고기를 잡아먹습니다. Gutterflow Pellet은 싸지만 잡식만 먹고, 일반 틸라피아는 펠릿 비중이 25%를 넘으면 고기 등급이 망가집니다.",
+                "Load Industrial Fish Feed. Hungry omnivores/carnivores eat roe, fry and small fish. Gutterflow Pellets are cheap and omnivore-only; on normal Tilapia, over 25% pellets taints meat grade.",
+            ),
+        ),
+        (
+            |t| t.s("성장 단계 보기", "Watch the life stages"),
+            |t| t.s(
+                "틸라피아: 알(0) → 치어(1) → 유어 50 g(3) → 아성어 200 g(5) → 성어 450 g(8) → 노령 600 g(13). 27일부터 매일 50% 노환 사망 굴림.",
+                "Tilapia: roe (0) → fry (1) → juvenile 50 g (3) → adolescent 200 g (5) → adult 450 g (8) → elder 600 g (13). From day 27 each night has a 50% old-age death roll.",
+            ),
+        ),
+        (
+            |t| t.s("번식 루프", "Run the breeding loop"),
+            |t| t.s(
+                "포만 성어 암컷은 밤마다 15%로 알을 낳습니다. 포만 수컷이 있으면 수정 → 다음날 치어. 번식 스톡은 Marking Pen으로 표시하고 Auto Butcher의 Keep breeders를 켜세요.",
+                "A fed adult female has a 15% nightly chance to lay roe. A fed male fertilizes it, then fry hatch next day. Mark breeders and enable Auto Butcher Keep breeders.",
+            ),
+        ),
+        (
+            |t| t.s("도축과 판매", "Butcher and sell"),
+            |t| t.s(
+                "칼로리 순으로 Large/보통/Small/Tiny 필렛이 나오고, 25 kcal 이상 남으면 Fish Scrap 1. Kitchen Knife로 산 고기→사체→필렛. Gutter Tilapia는 오염을 먹지만 고기 효율은 낮습니다.",
+                "Calories split into Large/normal/Small/Tiny fillets; ≥25 kcal left makes one Fish Scrap. Knife: live → carcass → fillets. Gutter Tilapia cleans contaminants but yields less meat.",
+            ),
+        ),
+    ];
+    let tips: Vec<TxText> = vec![
+        |t| t.s(
+            "고기를 먹이면 틸라피아 성장 +25%, Industrial Feed만 쓰면 최대 −25%.",
+            "Meat in the diet speeds Tilapia by +25%; Industrial Feed alone can slow growth by up to −25%.",
+        ),
+        |t| t.s(
+            "직업이 아니면 Wild’s Network Aquaculture(400 favor, Water Trading 선행)로 키트를 받고, 은퇴 양식업자가 주 1회 방문합니다.",
+            "Without the start, buy Aquaculture in Wild’s Network (400 favor, needs Water Trading) for a kit; a retired aquafarmer visits weekly.",
+        ),
+        |t| t.s(
+            "시작 렌트가 높고 시작 크레딧은 150입니다. 수치 출처: wiki Aquafarmer, aquaculture 가이드.",
+            "Starting rent is higher and cash is 150. Figures from the Aquafarmer wiki and aquaculture guides.",
+        ),
+    ];
+    view! {
+        <GuideShell
+            title=|t| t.s("양식업자", "Aquafarmer")
+            blurb=|t| t.s(
+                "순환 양식(RAS)으로 틸라피아를 키워 살코기와 알을 팝니다. 시작 키트는 RAS 2대, 성어 암수, 수정란, 사료입니다.",
+                "Raise tilapia in recirculating tanks for fillets and roe. The start kit is two RAS units, an adult pair, fertilized roe and feed.",
+            )
+            icon="game/aqua.png"
+            note=|t| t.s(
+                "목표: 먹이·물·공간을 유지한 채 번식 스톡을 남기고, 다 큰 고기만 도축합니다.",
+                "Goal: keep feed, water and space stable, spare breeders, and butcher only grown meat fish.",
+            )
+            steps=steps
+            tips=tips
+        />
+    }
+}
+
+/// 쥐 사육사 / Rat Wrangler.
+#[component]
+pub fn RatPage() -> impl IntoView {
+    let steps: Vec<(TxText, TxText)> = vec![
+        (
+            |t| t.s("케이지에 쥐와 먹이", "Cage, rats and food"),
+            |t| t.s(
+                "케이지에 쥐 6마리와 Livestock Feed Dispenser를 확인하세요. 디스펜서 목표 포만은 기본 85%(약 425/500). 배가 400 아래로 오래 가면 성장이 죽습니다.",
+                "Confirm six rats and the Livestock Feed Dispenser in the cage. Default feed-to is 85% (~425/500). Hunger under 400 slows growth.",
+            ),
+        ),
+        (
+            |t| t.s("암수·번식 표시", "Sex check and mark breeders"),
+            |t| t.s(
+                "암수 3쌍인지 보고, 남길 번식쌍에 Marking Pen을 쓰세요. 생후 3일부터 번식 가능. 임신 3밤, 한배 약 3마리(±1).",
+                "Confirm three pairs and mark keepers with the Marking Pen. Mature from day 3. Pregnancy lasts 3 nights; litter about 3 (±1).",
+            ),
+        ),
+        (
+            |t| t.s("밀도·위생 관리", "Control crowding and hygiene"),
+            |t| t.s(
+                "성체 기준 30칸 케이지에 6마리면 이미 밀집 1단계(>55%). 70%/90%에서 약한 개체를 죽일 수 있습니다. 분변·사체가 25%를 넘기 전에 Cleaner Robot으로 치우세요.",
+                "Six adults in a 30-cell cage already hit crowding tier 1 (>55%). At 70%/90% they can kill lighter cage-mates. Clear feces/corpses before 25% with a Cleaner Robot.",
+            ),
+        ),
+        (
+            |t| t.s("케이지 확장·수리", "Expand and repair the cage"),
+            |t| t.s(
+                "기본 10×3, 내구 100. 금속 잉곳을 올려 행을 늘리면(최대 10×8) 내구 최대치 +20. 스크랩으로 최대치의 50%를 수리. 내구 20 미만이면 탈출 위험이 생깁니다.",
+                "Starts 10×3 at 100 durability. Drop a metal ingot to add a row (up to 10×8, +20 max durability). Scrap repairs 50% of max. Below 20 durability, escapes begin.",
+            ),
+        ),
+        (
+            |t| t.s("도축", "Butcher"),
+            |t| t.s(
+                "Meat Cleaver: 산 쥐에 한 번(사망), 사체에 한 번(분할). Auto Butcher는 무게(기본 ≥400 g) 또는 나이로 자르고, Keep breeders·병든 개체 도태를 켤 수 있습니다. 산출: 400 g→Raw Meat, 나머지 200/100 g 조각.",
+                "Meat Cleaver: once on a live rat (kill), once on the carcass (cuts). Auto Butcher can use weight (default ≥400 g) or age, with Keep breeders. Yield: one Raw Meat per 400 g, then 200/100 g pieces.",
+            ),
+        ),
+        (
+            |t| t.s("함정으로 보충", "Top up with traps"),
+            |t| t.s(
+                "Mouse Trap(50 cr)에 Processed Cheese를 넣으면 밤마다 50%로 생후 3~7일 쥐를 잡습니다. 빈 함정은 1%. 치즈는 성공 시 소비, 실패 시 25%로 사라집니다.",
+                "A Mouse Trap (50 cr) with Processed Cheese has a 50% nightly catch (ages 3–7). Empty traps are 1%. Cheese is used on a catch, and 25% of misses still eat it.",
+            ),
+        ),
+    ];
+    let tips: Vec<TxText> = vec![
+        |t| t.s(
+            "같은 종 고기를 먹이면 프리온 위험이 있습니다. 쥐고기는 다른 먹이로 돌리세요.",
+            "Feeding rats their own meat risks prions. Sell rat meat or feed it to other animals instead.",
+        ),
+        |t| t.s(
+            "직업이 아니면 미끼 덫으로 첫 쥐를 잡고, Wild’s Network Ranching으로 주간 Rat Rancher를 엽니다.",
+            "Without the start, bait a Mouse Trap for your first rat, then unlock Ranching in Wild’s Network for a weekly Rat Rancher.",
+        ),
+        |t| t.s(
+            "수치 출처: Rat Wrangler wiki, rat husbandry/ranching 가이드. 패치로 바뀔 수 있습니다.",
+            "Figures from the Rat Wrangler wiki and rat husbandry/ranching guides. Patches may change them.",
+        ),
+    ];
+    view! {
+        <GuideShell
+            title=|t| t.s("쥐 사육사", "Rat Wrangler")
+            blurb=|t| t.s(
+                "케이지에서 쥐를 키워 고기로 팝니다. 시작 키트는 Animal Cage(+사료 디스펜서), 암수 3쌍, Meat Cleaver, 라벨러, 면역 세럼, Nutrifruit입니다.",
+                "Breed rats in a cage for meat. The start kit is an Animal Cage (with feed dispenser), three pairs, a Meat Cleaver, labeler, immunity serum and Nutrifruit.",
+            )
+            icon="game/rat.png"
+            note=|t| t.s(
+                "목표: 먹이·위생·공간을 유지하고, 번식쌍을 남긴 채 400 g 전후에서 도축합니다.",
+                "Goal: keep food, hygiene and space in check, spare breeders, and butcher around 400 g.",
+            )
+            steps=steps
+            tips=tips
+        />
+    }
+}

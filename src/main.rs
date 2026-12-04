@@ -1,7 +1,9 @@
 ﻿mod calc;
+mod guides;
 mod i18n;
 
 use calc::*;
+use guides::{AquaPage, JunkPage, RatPage};
 use i18n::{decode_overrides, encode_overrides, Lang, Tx, TERMS};
 use leptos::prelude::*;
 use std::collections::BTreeMap;
@@ -42,6 +44,9 @@ enum Section {
     Chem,
     Brew,
     Grow,
+    Junk,
+    Aqua,
+    Rat,
 }
 
 #[component]
@@ -57,6 +62,9 @@ fn App() -> impl IntoView {
     let seen_chem = RwSignal::new(false);
     let seen_brew = RwSignal::new(false);
     let seen_grow = RwSignal::new(false);
+    let seen_junk = RwSignal::new(false);
+    let seen_aqua = RwSignal::new(false);
+    let seen_rat = RwSignal::new(false);
     Effect::new(move |_| {
         if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
             if let Some(el) = doc.document_element() {
@@ -67,6 +75,9 @@ fn App() -> impl IntoView {
                 Section::Chem => tx.with(|t| t.s("Probably Stolen · 화학 계산기 + 공정", "Probably Stolen · Chemistry calculator + process")),
                 Section::Brew => tx.with(|t| t.s("Probably Stolen · 양조 레시피", "Probably Stolen · Brewing recipes")),
                 Section::Grow => tx.with(|t| t.s("Probably Stolen · 수경 재배", "Probably Stolen · Hydroponics")),
+                Section::Junk => tx.with(|t| t.s("Probably Stolen · 고물상", "Probably Stolen · Junker")),
+                Section::Aqua => tx.with(|t| t.s("Probably Stolen · 양식업자", "Probably Stolen · Aquafarmer")),
+                Section::Rat => tx.with(|t| t.s("Probably Stolen · 쥐 사육사", "Probably Stolen · Rat Wrangler")),
             };
             doc.set_title(&title);
         }
@@ -108,6 +119,9 @@ fn App() -> impl IntoView {
             Section::Chem => seen_chem.set(true),
             Section::Brew => seen_brew.set(true),
             Section::Grow => seen_grow.set(true),
+            Section::Junk => seen_junk.set(true),
+            Section::Aqua => seen_aqua.set(true),
+            Section::Rat => seen_rat.set(true),
             Section::Home => {}
         }
         section.set(dest);
@@ -133,6 +147,18 @@ fn App() -> impl IntoView {
                 <button class:active=move || section.get() == Section::Grow on:click=move |_| go(Section::Grow)>
                     <img class="px nav-ico" src="game/grow-nav.png" width="18" height="18" alt="" />
                     {move || tx.with(|t| t.s("수경", "Hydroponics"))}
+                </button>
+                <button class:active=move || section.get() == Section::Junk on:click=move |_| go(Section::Junk)>
+                    <img class="px nav-ico" src="game/junk-nav.png" width="18" height="18" alt="" />
+                    {move || tx.with(|t| t.s("고물", "Junker"))}
+                </button>
+                <button class:active=move || section.get() == Section::Aqua on:click=move |_| go(Section::Aqua)>
+                    <img class="px nav-ico" src="game/aqua-nav.png" width="18" height="18" alt="" />
+                    {move || tx.with(|t| t.s("양식", "Aqua"))}
+                </button>
+                <button class:active=move || section.get() == Section::Rat on:click=move |_| go(Section::Rat)>
+                    <img class="px nav-ico" src="game/rat-nav.png" width="18" height="18" alt="" />
+                    {move || tx.with(|t| t.s("쥐", "Rats"))}
                 </button>
             </nav>
             <label class="lang">
@@ -161,8 +187,8 @@ fn App() -> impl IntoView {
                 <div class="home-hero-copy">
                     <img class="home-logo" src="game/logo.png" width="220" height="220" alt="Probably Stolen" />
                     <p class="sub">{move || tx.with(|t| t.s(
-                        "화학, 양조, 수경을 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
-                        "Chemistry, brewing and hydroponics are separate pages. Open one with a button, and come back with the menu above.",
+                        "화학·양조·수경 계산과 고물·양식·쥐 사육 단계 가이드를 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
+                        "Calculators for chemistry, brewing and hydroponics, plus step guides for junker, aquafarmer and rat wrangler. Open one with a button, and come back with the menu above.",
                     ))}</p>
                     <div class="home-links">
                         <button class="home-link chem" type="button" on:click=move |_| go(Section::Chem)>
@@ -202,6 +228,37 @@ fn App() -> impl IntoView {
                                 ))}</span>
                             </span>
                             <img class="px home-side" src="game/dream-cap.png" width="28" height="36" alt="" />
+                        </button>
+                        <button class="home-link junk" type="button" on:click=move |_| go(Section::Junk)>
+                            <img class="px home-ico" src="game/junk.png" width="40" height="40" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("고물상", "Junker"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "정크·스크랩·용광로. 단계별로 제련까지.",
+                                    "Junk, scrap and the furnace. Step-by-step to ingots.",
+                                ))}</span>
+                            </span>
+                            <img class="px home-side" src="game/furnace.png" width="28" height="40" alt="" />
+                        </button>
+                        <button class="home-link aqua" type="button" on:click=move |_| go(Section::Aqua)>
+                            <img class="px home-ico" src="game/aqua.png" width="40" height="52" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("양식업자", "Aquafarmer"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "RAS 틸라피아 사육·번식·도축 순서.",
+                                    "RAS tilapia: stock, breed and butcher in order.",
+                                ))}</span>
+                            </span>
+                        </button>
+                        <button class="home-link rat" type="button" on:click=move |_| go(Section::Rat)>
+                            <img class="px home-ico" src="game/rat.png" width="28" height="56" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("쥐 사육사", "Rat Wrangler"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "케이지·번식·위생·도축 체크리스트.",
+                                    "Cage, breeding, hygiene and butcher checklist.",
+                                ))}</span>
+                            </span>
                         </button>
                     </div>
                 </div>
@@ -282,6 +339,18 @@ fn App() -> impl IntoView {
 
         <div class="page" style:display=move || if section.get() == Section::Grow { "block" } else { "none" }>
             {move || seen_grow.get().then(|| view! { <GrowPage/> })}
+        </div>
+
+        <div class="page" style:display=move || if section.get() == Section::Junk { "block" } else { "none" }>
+            {move || seen_junk.get().then(|| view! { <JunkPage/> })}
+        </div>
+
+        <div class="page" style:display=move || if section.get() == Section::Aqua { "block" } else { "none" }>
+            {move || seen_aqua.get().then(|| view! { <AquaPage/> })}
+        </div>
+
+        <div class="page" style:display=move || if section.get() == Section::Rat { "block" } else { "none" }>
+            {move || seen_rat.get().then(|| view! { <RatPage/> })}
         </div>
     }
 }

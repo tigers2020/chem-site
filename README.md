@@ -3,6 +3,9 @@
 제품마다 한 화면에 **왼쪽은 입력·투입량·결과**, **오른쪽은 그 수치가 그대로 들어간 공정 체크리스트**가 나옵니다.
 대상 제품은 Dream Dust, Nightmare Dust, Caffeine Pill, Nomore Injector, Phanta Pill 입니다.
 
+추가로 **고물상(Junker)**, **양식업자(Aquafarmer)**, **쥐 사육사(Rat Wrangler)** 페이지에 단계별 체크리스트 가이드가 있습니다.
+(고물상 시작 직업은 게임에서 아직 Coming Soon이지만, 스크랩·정크·용광로 루프 가이드는 포함합니다.)
+
 ## 실행
 
 ```bash

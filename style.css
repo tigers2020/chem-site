@@ -144,6 +144,9 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
 }
 .home-link.brew .home-title { color: #f0c4cc; }
 .home-link.grow .home-title { color: #c6e6c2; }
+.home-link.junk .home-title { color: #e0c89a; }
+.home-link.aqua .home-title { color: #9fd6ef; }
+.home-link.rat .home-title { color: #d7c2ef; }
 .home-copy { color: var(--muted); font-size: 15px; }
 .home-thumbs { display: flex; gap: 4px; align-items: center; }
 .home-side { opacity: 0.9; }
