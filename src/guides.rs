@@ -183,6 +183,218 @@ fn FishRoster() -> impl IntoView {
     }
 }
 
+struct RatCard {
+    icon: &'static str,
+    name: TxText,
+    tag: TxText,
+    items: &'static [FeedIcon],
+    growth: TxText,
+    notes: TxText,
+}
+
+const RAT_FEED_PILK: FeedIcon = FeedIcon {
+    src: "game/rat-feed-pilk.png",
+    label: |t| t.s("Pilk (600 kcal)", "Pilk (600 kcal)"),
+};
+const RAT_FEED_PEAT: FeedIcon = FeedIcon {
+    src: "game/rat-feed-peat.png",
+    label: |t| t.s("Peat (디스펜서만)", "Peat (dispenser only)"),
+};
+const RAT_FEED_NUTRI: FeedIcon = FeedIcon {
+    src: "game/rat-feed-nutrifruit.png",
+    label: |t| t.s("Nutrifruit", "Nutrifruit"),
+};
+const RAT_FEED_ICE: FeedIcon = FeedIcon {
+    src: "game/rat-feed-icecream.png",
+    label: |t| t.s("Bei's Icecream", "Bei's Icecream"),
+};
+const RAT_FEED_CHEESE: FeedIcon = FeedIcon {
+    src: "game/rat-feed-cheese.png",
+    label: |t| t.s("Processed Cheese", "Processed Cheese"),
+};
+const RAT_FEED_DANGER: FeedIcon = FeedIcon {
+    src: "game/rat-feed-danger.png",
+    label: |t| t.s("쥐고기 = 프리온", "Rat meat = prions"),
+};
+const RAT_TOOL_CLEAVER: FeedIcon = FeedIcon {
+    src: "game/rat-tool-cleaver.png",
+    label: |t| t.s("Meat Cleaver", "Meat Cleaver"),
+};
+const RAT_TOOL_TRAP: FeedIcon = FeedIcon {
+    src: "game/rat-tool-trap.png",
+    label: |t| t.s("Mouse Trap", "Mouse Trap"),
+};
+const RAT_TOOL_SERUM: FeedIcon = FeedIcon {
+    src: "game/rat-tool-serum.png",
+    label: |t| t.s("Immunity Serum", "Immunity Serum"),
+};
+
+const RAT_SAFE_FEEDS: &[FeedIcon] = &[RAT_FEED_PILK, RAT_FEED_PEAT, RAT_FEED_NUTRI, RAT_FEED_ICE];
+
+const RAT_CARDS: &[RatCard] = &[
+    RatCard {
+        icon: "game/rat-infant.png",
+        name: |t| t.s("유아", "Infant"),
+        tag: |t| t.s("0일 · 번식 불가", "Day 0 · no breeding"),
+        items: RAT_SAFE_FEEDS,
+        growth: |t| t.s(
+            "출생 5 g · 허기 125. 첫 밤부터 Juvenile로 넘기며 +75 g.",
+            "Born at 5 g with 125 Hunger. First night already gains +75 g as Juvenile.",
+        ),
+        notes: |t| t.s(
+            "디스펜서가 없으면 매일 케이지에 먹이를 넣어야 합니다. 신생아는 허기가 낮아 하룻밤만 굶어도 위험합니다.",
+            "Without a dispenser, drop loose food every night. Newborns start hungry — one missed night risks starvation.",
+        ),
+    },
+    RatCard {
+        icon: "game/rat-juvenile.png",
+        name: |t| t.s("새끼", "Juvenile"),
+        tag: |t| t.s("1–2일 · 번식 불가", "Days 1–2 · no breeding"),
+        items: RAT_SAFE_FEEDS,
+        growth: |t| t.s(
+            "허기 ≥400이면 밤마다 +75 g (Growth Rate 배율). 평균 유전자면 2일째 ≈155 g.",
+            "+75 g/night when Hunger ≥400 (× Growth Rate). Average genes ≈155 g on day 2.",
+        ),
+        notes: |t| t.s(
+            "180 g 미만은 케이지 2칸. 성장은 빠르지만 아직 짝짓기를 하지 않습니다.",
+            "Under 180 g takes 2 cage cells. Fast growth, still cannot mate.",
+        ),
+    },
+    RatCard {
+        icon: "game/rat-adolescent.png",
+        name: |t| t.s("청소년", "Adolescent"),
+        tag: |t| t.s("3–4일 · 번식 가능", "Days 3–4 · can mate"),
+        items: RAT_SAFE_FEEDS,
+        growth: |t| t.s(
+            "계속 +75 g/밤. 평균 유전자면 4일째 ≈305 g. 생후 3일부터 Mature.",
+            "Still +75 g/night. Average genes ≈305 g on day 4. Mature from day 3.",
+        ),
+        notes: |t| t.s(
+            "이 시점부터 번식쌍을 Marking Pen/라벨로 표시하세요. Fertility는 양쪽 중 낮은 쪽을 씁니다.",
+            "Mark keepers with the Marking Pen or labeler now. Mating uses the lower Fertility of the pair.",
+        ),
+    },
+    RatCard {
+        icon: "game/rat-adult.png",
+        name: |t| t.s("성체", "Adult"),
+        tag: |t| t.s("5–10일 · 도축 구간", "Days 5–10 · butcher window"),
+        items: &[RAT_FEED_PILK, RAT_FEED_PEAT, RAT_TOOL_CLEAVER, RAT_FEED_DANGER],
+        growth: |t| t.s(
+            "+17 g/밤. 평균 유전자·풀피딩이면 10일째 ≈407 g(최대). 400 g = Raw Meat (Standard).",
+            "+17 g/night. Average + full feed ≈407 g on night 10 (peak). 400 g = one Raw Meat (Standard).",
+        ),
+        notes: |t| t.s(
+            "도축: 400→200→100→50 g 순. 병든 쥐는 무게 75%로 계산. 쥐고기를 디스펜서/케이지에 넣지 마세요(프리온).",
+            "Cuts: 400→200→100→50 g. Diseased rats butcher at 75% weight. Never put rat meat in the cage or dispenser (prions).",
+        ),
+    },
+    RatCard {
+        icon: "game/rat-elder.png",
+        name: |t| t.s("노령", "Elder"),
+        tag: |t| t.s("11일+ · 감량", "Day 11+ · losing weight"),
+        items: &[RAT_TOOL_SERUM, RAT_TOOL_CLEAVER, RAT_FEED_DANGER],
+        growth: |t| t.s(
+            "밤마다 −17 g · Fertility −15%. Longevity×14일부터 노환 사망 75%/밤.",
+            "−17 g/night and Fertility −15%. From day 14×Longevity: 75% chance of old-age death each night.",
+        ),
+        notes: |t| t.s(
+            "번식쌍은 Elder 전에 교체하세요. Immunity Serum은 4밤 Immunity +75%(허기도 +25%). Steroid만 단독 사용은 Immunity가 위험 구간으로 떨어질 수 있습니다.",
+            "Replace breeders before Elder. Immunity Serum: +75% Immunity for 4 nights (+25% Hunger Rate). Steroid alone can drop Immunity into the danger zone.",
+        ),
+    },
+    RatCard {
+        icon: "game/rat-tool-trap.png",
+        name: |t| t.s("포획·먹이 팁", "Catch & feed tips"),
+        tag: |t| t.s("함정 · 칼로리", "Traps · calories"),
+        items: &[RAT_FEED_CHEESE, RAT_TOOL_TRAP, RAT_FEED_PILK, RAT_FEED_PEAT],
+        growth: |t| t.s(
+            "칼로리/크레딧: Pilk·Icecream 37.5 → Peat 32 → Nutrifruit 20. Peat는 통조림이라 디스펜서로만.",
+            "kcal/credit: Pilk & Icecream 37.5 → Peat 32 → Nutrifruit 20. Peat is canned — dispenser only.",
+        ),
+        notes: |t| t.s(
+            "Mouse Trap+치즈: 밤 50%로 3–7일 쥐. 빈 함정 1%. 물고기용 Gutterflow/Industrial Feed는 쥐가 안 먹습니다. 케이지 >55%면 밀집 1단계.",
+            "Mouse Trap + cheese: 50% nightly catch ages 3–7 (empty 1%). Fish pellets do not feed rats. Cage >55% full = overcrowding tier 1.",
+        ),
+    },
+];
+
+#[component]
+fn RatRoster() -> impl IntoView {
+    let tx = use_tx();
+    let active = RwSignal::new(3usize); // Adult is the usual focus
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("성장 단계 · 올려서 상세", "Growth stages · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘에 마우스를 올리거나 탭/포커스하면, 아래 칸에 성장·먹이·주의사항이 나옵니다.",
+                "Hover, tap or focus an icon — growth, feed and notes appear in the panel below.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {RAT_CARDS.iter().enumerate().map(|(i, card)| {
+                    let icon = card.icon;
+                    let name = card.name;
+                    let tag = card.tag;
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || active.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| active.set(i)
+                            on:focus=move |_| active.set(i)
+                            on:click=move |_| active.set(i)
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| tag(t))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = active.get().min(RAT_CARDS.len().saturating_sub(1));
+                    let card = &RAT_CARDS[i];
+                    let icon = card.icon;
+                    let name = card.name;
+                    let tag = card.tag;
+                    let growth = card.growth;
+                    let notes = card.notes;
+                    let items = card.items;
+                    view! {
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| name(t))}</b>
+                                    <span>{move || tx.with(|t| tag(t))}</span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-line">{move || tx.with(|t| growth(t))}</p>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("관련 아이템", "Related items"))}</span>
+                                <div class="fish-feed-row">
+                                    {items.iter().map(|f| {
+                                        let src = f.src;
+                                        let label = f.label;
+                                        view! {
+                                            <span class="fish-feed">
+                                                <img class="px" src=src width="36" height="28" alt="" />
+                                                <span>{move || tx.with(|t| label(t))}</span>
+                                            </span>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                        </div>
+                    }
+                }}
+            </div>
+        </section>
+    }
+}
+
 #[component]
 fn GuideShell(
     title: TxText,
@@ -466,16 +678,20 @@ pub fn RatPage() -> impl IntoView {
     ];
     let tips: Vec<TxText> = vec![
         |t| t.s(
-            "같은 종 고기를 먹이면 프리온 위험이 있습니다. 쥐고기는 다른 먹이로 돌리세요.",
-            "Feeding rats their own meat risks prions. Sell rat meat or feed it to other animals instead.",
+            "쥐고기는 프리온: 평균 Immunity 30이면 감염 70%. 디스펜서에 들어갔다면 Empty로 칼로리를 버리세요.",
+            "Rat meat = prions: ~70% catch at Immunity 30. If it hit the dispenser, Empty its calories.",
         ),
         |t| t.s(
-            "직업이 아니면 미끼 덫으로 첫 쥐를 잡고, Wild’s Network Ranching으로 주간 Rat Rancher를 엽니다.",
-            "Without the start, bait a Mouse Trap for your first rat, then unlock Ranching in Wild’s Network for a weekly Rat Rancher.",
+            "평균 쥐 한 마리는 10일까지 약 950 kcal(Pilk ≈25 cr)를 먹고 고기 가치 ≈174 → 순이익 ≈149.",
+            "One average rat eats ~950 kcal by day 10 (~25 cr of Pilk) for ~174 meat value → ~149 profit.",
         ),
         |t| t.s(
-            "수치 출처: Rat Wrangler wiki, rat husbandry/ranching 가이드. 패치로 바뀔 수 있습니다.",
-            "Figures from the Rat Wrangler wiki and rat husbandry/ranching guides. Patches may change them.",
+            "직업이 아니면 Mouse Trap으로 첫 쥐를 잡고, Wild’s Network Ranching(Mark Up 750)으로 주간 Rat Rancher를 엽니다.",
+            "Without the start, bait a Mouse Trap, then buy Ranching in Wild’s Network (750 on Mark Up) for a weekly Rat Rancher.",
+        ),
+        |t| t.s(
+            "수치 출처: probablystolen.gamertw.com rat ranching, Rat Wrangler wiki (v1.0). 패치로 바뀔 수 있습니다.",
+            "Figures from the rat ranching guide and Rat Wrangler wiki (v1.0). Patches may change them.",
         ),
     ];
     view! {
@@ -492,6 +708,8 @@ pub fn RatPage() -> impl IntoView {
             )
             steps=steps
             tips=tips
-        />
+        >
+            <RatRoster/>
+        </GuideShell>
     }
 }
