@@ -946,6 +946,7 @@ dependencies = [
 name = "probably-stolen-chem"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "leptos",
  "web-sys",
 ]

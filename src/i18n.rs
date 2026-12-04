@@ -72,7 +72,7 @@ impl Tx {
         self.lang == Lang::Ko
     }
     /// 화면 문구. 한국어는 기존 문장, 영어는 영어 문장.
-    /// 공식 언어는 짧은 라벨만 번역하고, 없는 문장은 영어로 둔다.
+    /// 그 외 언어는 UI_LINES. 없는 문장은 영어로 둔다.
     pub fn s(&self, ko: &str, en: &str) -> String {
         if self.ko() {
             return ko.to_string();
@@ -109,7 +109,7 @@ impl Tx {
     }
 }
 
-fn ui_line(lang: Lang, en: &str) -> Option<&'static str> {
+pub fn ui_line(lang: Lang, en: &str) -> Option<&'static str> {
     let row = UI_LINES.iter().find(|row| row.en == en)?;
     Some(match lang {
         Lang::Zh => row.zh,
@@ -140,12 +140,47 @@ pub fn decode_overrides(s: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// 한국어/영어 문구에 인자를 끼워 넣는 format! (언어별 문장 구조가 달라서 둘 다 받는다)
+/// `{}` 만 순서대로 끼운다. `{:.0}` 이나 `{name}` 이 있으면 None.
+pub fn fill_plain(pat: &str, args: &[String]) -> Option<String> {
+    let n = pat.matches("{}").count();
+    if n != args.len() {
+        return None;
+    }
+    let stripped = pat.replace("{}", "");
+    if stripped.contains('{') || stripped.contains('}') {
+        return None;
+    }
+    let mut out = String::with_capacity(pat.len() + args.iter().map(String::len).sum::<usize>());
+    let mut rest = pat;
+    for arg in args {
+        let (head, tail) = rest.split_once("{}")?;
+        out.push_str(head);
+        out.push_str(arg);
+        rest = tail;
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+/// 한국어·영어는 리터럴, 그 외는 UI_LINES 의 문장에 `{}` 를 끼운다.
+/// 번역의 칸 수가 다르면 영어 문장으로 돌아간다.
 #[macro_export]
 macro_rules! tr {
-    ($tx:expr, $ko:literal, $en:literal $(, $a:expr)* $(,)?) => {
-        if $tx.ko() { format!($ko $(, $a)*) } else { format!($en $(, $a)*) }
-    };
+    ($tx:expr, $ko:literal, $en:literal $(, $a:expr)* $(,)?) => {{
+        let __tx = &$tx;
+        let __args: ::std::vec::Vec<String> = ::std::vec![$(::std::format!("{}", $a)),*];
+        let __pat = if __tx.ko() {
+            $ko
+        } else if __tx.lang == $crate::i18n::Lang::En {
+            $en
+        } else {
+            $crate::i18n::ui_line(__tx.lang, $en).unwrap_or($en)
+        };
+        match $crate::i18n::fill_plain(__pat, &__args) {
+            Some(s) => s,
+            None => $crate::i18n::fill_plain($en, &__args).unwrap_or_else(|| $en.to_string()),
+        }
+    }};
 }
 
 #[cfg(test)]
@@ -193,6 +228,40 @@ mod tests {
         assert_eq!(fr.t("heating_plate"), "Plaque chauffante");
         assert_eq!(zh.s("지금 할 일", "Do this now"), "现在做这一步");
         assert_eq!(fr.s("없는 문장", "A long sentence with no label entry"), "A long sentence with no label entry");
+    }
+
+    #[test]
+    fn pack_placeholders_match_and_keys_are_unique() {
+        use std::collections::BTreeSet;
+        let mut seen = BTreeSet::new();
+        for row in UI_LINES {
+            assert!(seen.insert(row.en), "duplicate UI line: {}", row.en);
+            let n = row.en.matches("{}").count();
+            for (lang, s) in [
+                ("zh", row.zh),
+                ("fr", row.fr),
+                ("de", row.de),
+                ("ru", row.ru),
+                ("es", row.es),
+                ("pl", row.pl),
+                ("ja", row.ja),
+            ] {
+                assert_eq!(s.matches("{}").count(), n, "{lang} placeholders for {:?}", row.en);
+                assert!(!s.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)), "{lang} has hangul: {s}");
+                assert!(!s.is_empty(), "empty {lang} for {:?}", row.en);
+            }
+        }
+    }
+
+    #[test]
+    fn translated_sentence_reorders_arguments() {
+        let zh = Tx { lang: Lang::Zh, ko_over: BTreeMap::new() };
+        let fr = Tx { lang: Lang::Fr, ko_over: BTreeMap::new() };
+        assert_eq!(tr!(zh, "{} 개수", "{} count", "梦帽菇"), "梦帽菇数量");
+        assert_eq!(tr!(fr, "{} 개수", "{} count", "Amanite"), "Nombre : Amanite");
+        let ko = Tx::default();
+        assert_eq!(tr!(ko, "{} 개수", "{} count", "드림 캡"), "드림 캡 개수");
+        assert_eq!(tr!(Tx::en(), "{}초", "{}s · ×{}", 12, 3), "12s · ×3");
     }
 
     #[test]

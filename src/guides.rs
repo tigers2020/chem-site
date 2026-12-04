@@ -1,8 +1,9 @@
-//! Step-by-step guides for Junker, Aquafarmer, and Rat Wrangler loops.
+//! Step-by-step guides for Junker, Aquafarmer, Rat Wrangler and Gunsmith loops.
 //! Numbers come from community/wiki write-ups of the 1.0 Station build (2026-12).
 //! Junker as a starting specialization is still WIP; the junk/furnace/scavenger loop is playable.
 
-use crate::{use_tx, TxText};
+use super::{HelpCard, tip_page};
+use crate::{use_tx, SpriteBench, StationPic, TxText};
 use leptos::prelude::*;
 
 struct FeedIcon {
@@ -106,7 +107,7 @@ const FISH_CARDS: &[FishCard] = &[
 ];
 
 #[component]
-fn FishRoster() -> impl IntoView {
+fn FishRoster(help: RwSignal<bool>) -> impl IntoView {
     let tx = use_tx();
     // Details sit under the grid so they never clip off-screen.
     let active = RwSignal::new(0usize);
@@ -130,7 +131,7 @@ fn FishRoster() -> impl IntoView {
                             role="listitem"
                             on:mouseenter=move |_| active.set(i)
                             on:focus=move |_| active.set(i)
-                            on:click=move |_| active.set(i)
+                            on:click=move |_| { help.set(false); active.set(i); }
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
                             <span class="fish-name">{move || tx.with(|t| name(t))}</span>
@@ -138,6 +139,7 @@ fn FishRoster() -> impl IntoView {
                         </button>
                     }
                 }).collect_view()}
+                <HelpCard open=help />
             </div>
             <div class="fish-detail" aria-live="polite">
                 {move || {
@@ -319,7 +321,7 @@ const RAT_CARDS: &[RatCard] = &[
 ];
 
 #[component]
-fn RatRoster() -> impl IntoView {
+fn RatRoster(help: RwSignal<bool>) -> impl IntoView {
     let tx = use_tx();
     let active = RwSignal::new(3usize); // Adult is the usual focus
     view! {
@@ -342,7 +344,7 @@ fn RatRoster() -> impl IntoView {
                             role="listitem"
                             on:mouseenter=move |_| active.set(i)
                             on:focus=move |_| active.set(i)
-                            on:click=move |_| active.set(i)
+                            on:click=move |_| { help.set(false); active.set(i); }
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
                             <span class="fish-name">{move || tx.with(|t| name(t))}</span>
@@ -350,6 +352,7 @@ fn RatRoster() -> impl IntoView {
                         </button>
                     }
                 }).collect_view()}
+                <HelpCard open=help />
             </div>
             <div class="fish-detail" aria-live="polite">
                 {move || {
@@ -395,19 +398,31 @@ fn RatRoster() -> impl IntoView {
     }
 }
 
+struct GPic {
+    src: &'static str,
+    ko: &'static str,
+    en: &'static str,
+    machine: bool,
+}
+fn gp(src: &'static str, ko: &'static str, en: &'static str, machine: bool) -> GPic {
+    GPic { src, ko, en, machine }
+}
+
 #[component]
 fn GuideShell(
     title: TxText,
     blurb: TxText,
     icon: &'static str,
     note: TxText,
-    steps: Vec<(TxText, TxText)>,
+    steps: Vec<(TxText, TxText, Vec<GPic>)>,
     tips: Vec<TxText>,
+    help: RwSignal<bool>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let tx = use_tx();
     let checked = RwSignal::new(vec![false; steps.len().max(16)]);
     let n = steps.len();
+    let goal = note;
     view! {
         <header>
             <div class="title-row">
@@ -418,15 +433,20 @@ fn GuideShell(
         </header>
         <div class="product">
             {children.map(|c| c())}
+            <div style:display=move || if help.get() { "none" } else { "block" }>
             <div class="product-head">
                 <h2>{move || tx.with(|t| t.s("단계별 가이드", "Step-by-step guide"))}</h2>
                 <button class="reset" on:click=move |_| checked.set(vec![false; n.max(16)])>
                     {move || tx.with(|t| t.s("체크 초기화", "Reset checks"))}
                 </button>
             </div>
-            <p class="say">{move || tx.with(|t| note(t))}</p>
+            <p class="say">{move || tx.with(|t| goal(t))}</p>
+            <p class="say steps-hint">{move || tx.with(|t| t.s(
+                "기계는 왼쪽, 재료는 오른쪽입니다. 단계에 마우스를 올리거나 누르면 방법이 나옵니다.",
+                "The machine sits on the left, materials on the right. Hover or press a step for the method.",
+            ))}</p>
             <ol class="steps">
-                {steps.into_iter().enumerate().map(|(i, (head, detail))| {
+                {steps.into_iter().enumerate().map(|(i, (head, detail, pics))| {
                     let done = Signal::derive(move || checked.with(|c| c.get(i).copied().unwrap_or(false)));
                     let now = Signal::derive(move || {
                         checked.with(|c| {
@@ -434,39 +454,82 @@ fn GuideShell(
                                 && !c.get(i).copied().unwrap_or(false)
                         })
                     });
+                    let open = RwSignal::new(false);
+                    let toggle = move || {
+                        checked.update(|c| {
+                            if c.len() <= i { c.resize(i + 1, false); }
+                            c[i] = !c[i];
+                        });
+                    };
+                    let bench = Signal::derive(move || {
+                        tx.with(|t| {
+                            pics.iter().map(|p| StationPic {
+                                src: p.src,
+                                label: t.s(p.ko, p.en),
+                                machine: p.machine,
+                            }).collect()
+                        })
+                    });
                     view! {
-                        <li class:done=move || done.get() class:now=move || now.get()>
-                            <label>
-                                <input type="checkbox"
-                                    prop:checked=move || done.get()
-                                    on:change=move |_| checked.update(|c| {
-                                        if c.len() <= i { c.resize(i + 1, false); }
-                                        c[i] = !c[i];
-                                    }) />
+                        <li class="station" class:done=move || done.get() class:now=move || now.get() class:open=move || open.get()>
+                            <div class="station-row" on:click=move |_| toggle()>
+                                <label class="station-tick" on:click=|ev| ev.stop_propagation()>
+                                    <input type="checkbox"
+                                        prop:checked=move || done.get()
+                                        on:change=move |_| toggle() />
+                                </label>
                                 <span class="num">{i + 1}</span>
-                                <span class="body">
-                                    {move || now.get().then(|| view! {
-                                        <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
-                                    })}
-                                    <b>{move || tx.with(|t| head(t))}</b>
-                                    <br />
-                                    <span class="detail">{move || tx.with(|t| detail(t))}</span>
-                                </span>
-                            </label>
+                                <button type="button" class="station-face"
+                                    aria-expanded=move || open.get() || now.get()
+                                    on:click=move |_| open.update(|v| *v = !*v)>
+                                    <span class="station-copy">
+                                        {move || now.get().then(|| view! {
+                                            <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
+                                        })}
+                                        <b>{move || tx.with(|t| head(t))}</b>
+                                    </span>
+                                    <SpriteBench pics=bench />
+                                </button>
+                            </div>
+                            <div class="station-detail">
+                                <div class="detail-inner">
+                                    <p class="detail">{move || tx.with(|t| detail(t))}</p>
+                                </div>
+                            </div>
                         </li>
                     }
                 }).collect_view()}
             </ol>
-            <section class="panel">
-                <h3>{move || tx.with(|t| t.s("팁", "Tips"))}</h3>
-                <div class="notes">
-                    {tips.into_iter().map(|tip| view! {
-                        <p>{move || tx.with(|t| tip(t))}</p>
-                    }).collect_view()}
-                </div>
-            </section>
+            </div>
+            <div style:display=move || if help.get() { "block" } else { "none" }>
+                {guide_tip_page(note, tips)}
+            </div>
         </div>
     }
+}
+
+fn guide_tip_page(note: TxText, tips: Vec<TxText>) -> impl IntoView {
+    tip_page(vec![
+        (
+            |t| t.s("사용법", "How to use"),
+            vec![
+                |t| t.s(
+                    "위의 아이콘은 장비·생물 상세입니다. 도움말 카드는 이 팁 페이지를 엽니다.",
+                    "The icons above are gear and creature details. The Help card opens this tip page.",
+                ),
+                |t| t.s(
+                    "단계 카드의 번호·제목·그림을 누르면 체크가 바뀝니다. 체크박스도 그대로 됩니다.",
+                    "Click a step's number, title or sprites to toggle its check. The checkbox still works.",
+                ),
+                |t| t.s(
+                    "단계에 마우스를 올리거나 누르면 방법이 펼쳐집니다. 펼친 글을 눌러도 체크되지는 않습니다.",
+                    "Hover or press a step to open the method. Pressing the method text does not check the step.",
+                ),
+                note,
+            ],
+        ),
+        (|t| t.s("팁", "Tips"), tips),
+    ])
 }
 
 struct JunkCard {
@@ -619,7 +682,7 @@ const JUNK_CARDS: &[JunkCard] = &[
 ];
 
 #[component]
-fn JunkRoster() -> impl IntoView {
+fn JunkRoster(help: RwSignal<bool>) -> impl IntoView {
     let tx = use_tx();
     let active = RwSignal::new(0usize);
     view! {
@@ -642,7 +705,7 @@ fn JunkRoster() -> impl IntoView {
                             role="listitem"
                             on:mouseenter=move |_| active.set(i)
                             on:focus=move |_| active.set(i)
-                            on:click=move |_| active.set(i)
+                            on:click=move |_| { help.set(false); active.set(i); }
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
                             <span class="fish-name">{move || tx.with(|t| name(t))}</span>
@@ -650,6 +713,7 @@ fn JunkRoster() -> impl IntoView {
                         </button>
                     }
                 }).collect_view()}
+                <HelpCard open=help />
             </div>
             <div class="fish-detail" aria-live="polite">
                 {move || {
@@ -698,13 +762,20 @@ fn JunkRoster() -> impl IntoView {
 /// 고물상 / Junker · scavenger + furnace loop (specialization still WIP).
 #[component]
 pub fn JunkPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
+    let steps: Vec<(TxText, TxText, Vec<GPic>)> = vec![
         (
             |t| t.s("스크랩 공급부터 잡기", "Secure a scrap supply"),
             |t| t.s(
                 "인트로 2일차 Junker 방문(도매 할인)과 5일차 스캐빈저 스크랩 거래를 챙기세요. 하층 손님 중 Junker는 스크랩 3~4, 전선·필라멘트·전자부품을 팝니다.",
                 "Take the Day-2 Junker intro visit (wholesale discount) and the Day-5 scavenger scrap trade. Lower-Level Junkers sell 3–4 Scrap Metal plus wire, filament and electronics.",
             ),
+            vec![
+                gp("game/junk.png", "정크", "Junk", false),
+                gp("game/junk-scrap.png", "스크랩", "Scrap", false),
+                gp("game/junk-wire.png", "전선", "Wire", false),
+                gp("game/gun-filament.png", "필라멘트", "Filament", false),
+                gp("game/junk-electronics.png", "전자부품", "Electronics", false),
+            ],
         ),
         (
             |t| t.s("용광로와 전원 준비", "Set up the Furnace and power"),
@@ -712,6 +783,7 @@ pub fn JunkPage() -> impl IntoView {
                 "용광로를 두고 Energy Cell(또는 전력)을 넣으세요. 전원·출력 칸이 막히면 밤새 아무 것도 안 나옵니다.",
                 "Place a Furnace and fit an Energy Cell (or grid power). No power or a blocked output means nothing overnight.",
             ),
+            vec![gp("game/junk-furnace.png", "용광로", "Furnace", true)],
         ),
         (
             |t| t.s("정크 → 스크랩 (모듈 밤)", "Junk → scrap (module night)"),
@@ -719,6 +791,11 @@ pub fn JunkPage() -> impl IntoView {
                 "Furnace Module (Junk Processing)를 끼우고 정크 6개를 넣으세요. 그 밤에는 일반 제련 레시피를 비워 두세요. 모듈은 6 Junk → 4 Scrap Metal입니다.",
                 "Install Furnace Module (Junk Processing) and load 6 Junk. Leave normal smelting empty that night. The module turns 6 Junk into 4 Scrap Metal.",
             ),
+            vec![
+                gp("game/junk-furnace.png", "용광로", "Furnace", true),
+                gp("game/junk.png", "정크", "Junk", false),
+                gp("game/junk-scrap.png", "스크랩", "Scrap", false),
+            ],
         ),
         (
             |t| t.s("스크랩 → 잉곳 (제련 밤)", "Scrap → ingot (smelt night)"),
@@ -726,6 +803,12 @@ pub fn JunkPage() -> impl IntoView {
                 "스크랩 금속 2개(또는 광석 2개)를 넣고 하룻밤 돌리세요. 광석이 순도가 더 높습니다. Flux는 순도를 올릴 때만 쓰세요.",
                 "Load two Scrap Metal (or two Metal Ore) and sleep. Ore makes a higher-purity ingot. Use Flux only when the purity upgrade is worth it.",
             ),
+            vec![
+                gp("game/junk-furnace.png", "용광로", "Furnace", true),
+                gp("game/junk-scrap.png", "스크랩", "Scrap", false),
+                gp("game/junk-ingot.png", "잉곳", "Ingot", false),
+                gp("game/junk-flux.png", "플럭스", "Flux", false),
+            ],
         ),
         (
             |t| t.s("덤프 툴 챙기고 수색", "Pack scav tools, then dump"),
@@ -733,6 +816,14 @@ pub fn JunkPage() -> impl IntoView {
                 "애프터아워에 Flashlight(부상↓)·Scav Scanner(더블 룻)·Plasma Cutter(+스크랩 10%)·Wire Cutter/Screwdriver를 Toolbox에 넣고 덤프를 도세요. 기본 시도 5회.",
                 "After hours, pack Flashlight (injury↓), Scav Scanner (double loot), Plasma Cutter (+10% scrap), Wire Cutter/Screwdriver in a Toolbox, then dump. Base 5 attempts.",
             ),
+            vec![
+                gp("game/junk-flashlight.png", "플래시", "Flashlight", false),
+                gp("game/junk-scanner.png", "스캐너", "Scanner", false),
+                gp("game/junk-plasma.png", "플라즈마", "Plasma", false),
+                gp("game/junk-wirecutter.png", "니퍼", "Wire cutter", false),
+                gp("game/junk-screwdriver.png", "드라이버", "Screwdriver", false),
+                gp("game/junk-toolbox.png", "툴박스", "Toolbox", false),
+            ],
         ),
         (
             |t| t.s("재료 손님에게 팔기", "Sell to material buyers"),
@@ -740,6 +831,12 @@ pub fn JunkPage() -> impl IntoView {
                 "잉곳·스크랩·전선·필라멘트를 재료 손님/제작 루프에 넘기세요. 물질(Substance)을 사 가려는 Junker에게는 싸게 넘기지 말고 여유 분만 파세요.",
                 "Feed ingots, scrap, wire and filament into crafting or material buyers. Junkers also buy substances cheap — only sell surplus.",
             ),
+            vec![
+                gp("game/junk-ingot.png", "잉곳", "Ingot", false),
+                gp("game/junk-scrap.png", "스크랩", "Scrap", false),
+                gp("game/junk-wire.png", "전선", "Wire", false),
+                gp("game/gun-filament.png", "필라멘트", "Filament", false),
+            ],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -760,8 +857,10 @@ pub fn JunkPage() -> impl IntoView {
             "Figures from wiki Flashlight / Scav Scanner / Plasma Cutter / Scrap Metal and scavenging guides. Patches may change them.",
         ),
     ];
+    let help = RwSignal::new(false);
     view! {
         <GuideShell
+            help=help
             title=|t| t.s("고물상", "Junker")
             blurb=|t| t.s(
                 "고물·스크랩·용광로 루프입니다. 시작 직업 ‘Junker’는 아직 Coming Soon이지만, 스크랩 매입·정크 처리·제련·덤프 툴은 지금도 됩니다.",
@@ -775,7 +874,7 @@ pub fn JunkPage() -> impl IntoView {
             steps=steps
             tips=tips
         >
-            <JunkRoster/>
+            <JunkRoster help=help />
         </GuideShell>
     }
 }
@@ -783,13 +882,17 @@ pub fn JunkPage() -> impl IntoView {
 /// 양식업자 / Aquafarmer.
 #[component]
 pub fn AquaPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
+    let steps: Vec<(TxText, TxText, Vec<GPic>)> = vec![
         (
             |t| t.s("RAS 배치와 전원", "Place the RAS and power it"),
             |t| t.s(
                 "시작 시 Shabby RAS 2대(각각 물탱크·Energy Cell 50)를 두세요. 물이 부족하면 알·치어가 죽습니다. Ghostwater 주전자 2개가 따라옵니다.",
                 "Place the two Shabby RAS units (each with a water tank and a 50-charge Energy Cell). Low water kills roe and fry. You also get two Ghostwater jugs.",
             ),
+            vec![
+                gp("game/fish-tilapia.png", "틸라피아", "Tilapia", false),
+                gp("game/water-ration.png", "물", "Water", false),
+            ],
         ),
         (
             |t| t.s("암수·알 넣기", "Stock the pair and roe"),
@@ -797,6 +900,7 @@ pub fn AquaPage() -> impl IntoView {
                 "성어 암수 틸라피아와 수정란을 탱크에 넣으세요. 같은 종 수컷이 있어야 알이 수정됩니다.",
                 "Put the adult male and female Tilapia plus the fertilized roe in a tank. A fed adult male of the same species fertilizes plain roe.",
             ),
+            vec![gp("game/fish-tilapia.png", "틸라피아", "Tilapia", false)],
         ),
         (
             |t| t.s("사료 디스펜서 채우기", "Fill the feed dispenser"),
@@ -804,6 +908,10 @@ pub fn AquaPage() -> impl IntoView {
                 "Industrial Fish Feed를 디스펜서에 넣으세요. 배고픈 잡식/육식어는 알·치어·작은 고기를 잡아먹습니다. Gutterflow Pellet은 싸지만 잡식만 먹고, 일반 틸라피아는 펠릿 비중이 25%를 넘으면 고기 등급이 망가집니다.",
                 "Load Industrial Fish Feed. Hungry omnivores/carnivores eat roe, fry and small fish. Gutterflow Pellets are cheap and omnivore-only; on normal Tilapia, over 25% pellets taints meat grade.",
             ),
+            vec![
+                gp("game/feed-industrial.png", "산업 사료", "Industrial feed", false),
+                gp("game/feed-gutterflow.png", "거터 펠릿", "Gutterflow", false),
+            ],
         ),
         (
             |t| t.s("성장 단계 보기", "Watch the life stages"),
@@ -811,6 +919,7 @@ pub fn AquaPage() -> impl IntoView {
                 "틸라피아: 알(0) → 치어(1) → 유어 50 g(3) → 아성어 200 g(5) → 성어 450 g(8) → 노령 600 g(13). 27일부터 매일 50% 노환 사망 굴림.",
                 "Tilapia: roe (0) → fry (1) → juvenile 50 g (3) → adolescent 200 g (5) → adult 450 g (8) → elder 600 g (13). From day 27 each night has a 50% old-age death roll.",
             ),
+            vec![gp("game/fish-tilapia.png", "틸라피아", "Tilapia", false)],
         ),
         (
             |t| t.s("번식 루프", "Run the breeding loop"),
@@ -818,6 +927,7 @@ pub fn AquaPage() -> impl IntoView {
                 "포만 성어 암컷은 밤마다 15%로 알을 낳습니다. 포만 수컷이 있으면 수정 → 다음날 치어. 번식 스톡은 Marking Pen으로 표시하고 Auto Butcher의 Keep breeders를 켜세요.",
                 "A fed adult female has a 15% nightly chance to lay roe. A fed male fertilizes it, then fry hatch next day. Mark breeders and enable Auto Butcher Keep breeders.",
             ),
+            vec![gp("game/fish-tilapia.png", "번식 스톡", "Breeders", false)],
         ),
         (
             |t| t.s("도축과 판매", "Butcher and sell"),
@@ -825,6 +935,10 @@ pub fn AquaPage() -> impl IntoView {
                 "칼로리 순으로 Large/보통/Small/Tiny 필렛이 나오고, 25 kcal 이상 남으면 Fish Scrap 1. Kitchen Knife로 산 고기→사체→필렛. Gutter Tilapia는 오염을 먹지만 고기 효율은 낮습니다.",
                 "Calories split into Large/normal/Small/Tiny fillets; ≥25 kcal left makes one Fish Scrap. Knife: live → carcass → fillets. Gutter Tilapia cleans contaminants but yields less meat.",
             ),
+            vec![
+                gp("game/fish-tilapia.png", "틸라피아", "Tilapia", false),
+                gp("game/fish-gutter.png", "거터", "Gutter", false),
+            ],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -841,8 +955,10 @@ pub fn AquaPage() -> impl IntoView {
             "Starting rent is higher and cash is 150. Figures from the Aquafarmer wiki and aquaculture guides.",
         ),
     ];
+    let help = RwSignal::new(false);
     view! {
         <GuideShell
+            help=help
             title=|t| t.s("양식업자", "Aquafarmer")
             blurb=|t| t.s(
                 "순환 양식(RAS)으로 틸라피아를 키워 살코기와 알을 팝니다. 시작 키트는 RAS 2대, 성어 암수, 수정란, 사료입니다.",
@@ -856,7 +972,7 @@ pub fn AquaPage() -> impl IntoView {
             steps=steps
             tips=tips
         >
-            <FishRoster/>
+            <FishRoster help=help />
         </GuideShell>
     }
 }
@@ -864,13 +980,18 @@ pub fn AquaPage() -> impl IntoView {
 /// 쥐 사육사 / Rat Wrangler.
 #[component]
 pub fn RatPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
+    let steps: Vec<(TxText, TxText, Vec<GPic>)> = vec![
         (
             |t| t.s("케이지에 쥐와 먹이", "Cage, rats and food"),
             |t| t.s(
                 "케이지에 쥐 6마리와 Livestock Feed Dispenser를 확인하세요. 디스펜서 목표 포만은 기본 85%(약 425/500). 배가 400 아래로 오래 가면 성장이 죽습니다.",
                 "Confirm six rats and the Livestock Feed Dispenser in the cage. Default feed-to is 85% (~425/500). Hunger under 400 slows growth.",
             ),
+            vec![
+                gp("game/rat-adult.png", "쥐", "Rat", false),
+                gp("game/rat-feed.png", "사료", "Feed", false),
+                gp("game/rat-feed-pilk.png", "필크", "Pilk", false),
+            ],
         ),
         (
             |t| t.s("암수·번식 표시", "Sex check and mark breeders"),
@@ -878,6 +999,7 @@ pub fn RatPage() -> impl IntoView {
                 "암수 3쌍인지 보고, 남길 번식쌍에 Marking Pen을 쓰세요. 생후 3일부터 번식 가능. 임신 3밤, 한배 약 3마리(±1).",
                 "Confirm three pairs and mark keepers with the Marking Pen. Mature from day 3. Pregnancy lasts 3 nights; litter about 3 (±1).",
             ),
+            vec![gp("game/rat-adult.png", "번식쌍", "Breeders", false)],
         ),
         (
             |t| t.s("밀도·위생 관리", "Control crowding and hygiene"),
@@ -885,6 +1007,7 @@ pub fn RatPage() -> impl IntoView {
                 "성체 기준 30칸 케이지에 6마리면 이미 밀집 1단계(>55%). 70%/90%에서 약한 개체를 죽일 수 있습니다. 분변·사체가 25%를 넘기 전에 Cleaner Robot으로 치우세요.",
                 "Six adults in a 30-cell cage already hit crowding tier 1 (>55%). At 70%/90% they can kill lighter cage-mates. Clear feces/corpses before 25% with a Cleaner Robot.",
             ),
+            vec![gp("game/rat-adult.png", "성체", "Adult", false)],
         ),
         (
             |t| t.s("케이지 확장·수리", "Expand and repair the cage"),
@@ -892,6 +1015,10 @@ pub fn RatPage() -> impl IntoView {
                 "기본 10×3, 내구 100. 금속 잉곳을 올려 행을 늘리면(최대 10×8) 내구 최대치 +20. 스크랩으로 최대치의 50%를 수리. 내구 20 미만이면 탈출 위험이 생깁니다.",
                 "Starts 10×3 at 100 durability. Drop a metal ingot to add a row (up to 10×8, +20 max durability). Scrap repairs 50% of max. Below 20 durability, escapes begin.",
             ),
+            vec![
+                gp("game/junk-ingot.png", "잉곳", "Ingot", false),
+                gp("game/junk-scrap.png", "스크랩", "Scrap", false),
+            ],
         ),
         (
             |t| t.s("도축", "Butcher"),
@@ -899,6 +1026,10 @@ pub fn RatPage() -> impl IntoView {
                 "Meat Cleaver: 산 쥐에 한 번(사망), 사체에 한 번(분할). Auto Butcher는 무게(기본 ≥400 g) 또는 나이로 자르고, Keep breeders·병든 개체 도태를 켤 수 있습니다. 산출: 400 g→Raw Meat, 나머지 200/100 g 조각.",
                 "Meat Cleaver: once on a live rat (kill), once on the carcass (cuts). Auto Butcher can use weight (default ≥400 g) or age, with Keep breeders. Yield: one Raw Meat per 400 g, then 200/100 g pieces.",
             ),
+            vec![
+                gp("game/rat-tool-cleaver.png", "클리버", "Cleaver", true),
+                gp("game/rat-adult.png", "쥐", "Rat", false),
+            ],
         ),
         (
             |t| t.s("함정으로 보충", "Top up with traps"),
@@ -906,6 +1037,10 @@ pub fn RatPage() -> impl IntoView {
                 "Mouse Trap(50 cr)에 Processed Cheese를 넣으면 밤마다 50%로 생후 3~7일 쥐를 잡습니다. 빈 함정은 1%. 치즈는 성공 시 소비, 실패 시 25%로 사라집니다.",
                 "A Mouse Trap (50 cr) with Processed Cheese has a 50% nightly catch (ages 3–7). Empty traps are 1%. Cheese is used on a catch, and 25% of misses still eat it.",
             ),
+            vec![
+                gp("game/rat-tool-trap.png", "쥐덫", "Trap", true),
+                gp("game/rat-feed-cheese.png", "치즈", "Cheese", false),
+            ],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -926,8 +1061,10 @@ pub fn RatPage() -> impl IntoView {
             "Figures from the rat ranching guide and Rat Wrangler wiki (v1.0). Patches may change them.",
         ),
     ];
+    let help = RwSignal::new(false);
     view! {
         <GuideShell
+            help=help
             title=|t| t.s("쥐 사육사", "Rat Wrangler")
             blurb=|t| t.s(
                 "케이지에서 쥐를 키워 고기로 팝니다. 시작 키트는 Animal Cage(+사료 디스펜서), 암수 3쌍, Meat Cleaver, 라벨러, 면역 세럼, Nutrifruit입니다.",
@@ -941,7 +1078,7 @@ pub fn RatPage() -> impl IntoView {
             steps=steps
             tips=tips
         >
-            <RatRoster/>
+            <RatRoster help=help />
         </GuideShell>
     }
 }
@@ -1076,7 +1213,7 @@ const GUN_CARDS: &[GunCard] = &[
 ];
 
 #[component]
-fn GunRoster() -> impl IntoView {
+fn GunRoster(help: RwSignal<bool>) -> impl IntoView {
     let tx = use_tx();
     let active = RwSignal::new(0usize);
     view! {
@@ -1099,7 +1236,7 @@ fn GunRoster() -> impl IntoView {
                             role="listitem"
                             on:mouseenter=move |_| active.set(i)
                             on:focus=move |_| active.set(i)
-                            on:click=move |_| active.set(i)
+                            on:click=move |_| { help.set(false); active.set(i); }
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
                             <span class="fish-name">{move || tx.with(|t| name(t))}</span>
@@ -1107,6 +1244,7 @@ fn GunRoster() -> impl IntoView {
                         </button>
                     }
                 }).collect_view()}
+                <HelpCard open=help />
             </div>
             <div class="fish-detail" aria-live="polite">
                 {move || {
@@ -1155,13 +1293,14 @@ fn GunRoster() -> impl IntoView {
 /// 총기공 / Gunsmith · 3D print + permit loop.
 #[component]
 pub fn GunPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
+    let steps: Vec<(TxText, TxText, Vec<GPic>)> = vec![
         (
             |t| t.s("프린터 전원·칩", "Power and chip the printer"),
             |t| t.s(
                 "3D Printer 상태를 보고 Energy Cell을 넣으세요. 칩이 제품·재료·필요 모듈을 정합니다. 시작기는 Shabby에 Eco+Corrupted가 끼어 있을 수 있습니다.",
                 "Check the 3D Printer, seat an Energy Cell, then insert a chip — it picks the product, materials and modules. Starters can be Shabby with stuck Eco + Corrupted modules.",
             ),
+            vec![gp("game/gun-printer.png", "프린터", "Printer", true)],
         ),
         (
             |t| t.s("재료 넣고 밤새 인쇄", "Load materials and print overnight"),
@@ -1169,6 +1308,12 @@ pub fn GunPage() -> impl IntoView {
                 "Filament / Scrap / Ingot과 출력 공간을 맞춘 뒤 밤을 넘기세요. 큰 작업은 진행도가 높아 여러 밤이 걸립니다. 멈추면 칩·수량·모듈·전력·공간을 다시 보세요.",
                 "Load filament, scrap or ingots and leave output room, then wait nights. High progress jobs span multiple nights. If it stalls, recheck chip, amounts, modules, power and space.",
             ),
+            vec![
+                gp("game/gun-printer.png", "프린터", "Printer", true),
+                gp("game/gun-filament.png", "필라멘트", "Filament", false),
+                gp("game/junk-scrap.png", "스크랩", "Scrap", false),
+                gp("game/junk-ingot.png", "잉곳", "Ingot", false),
+            ],
         ),
         (
             |t| t.s("프레임은 Gun Part로 조립", "Assemble frames with Gun Parts"),
@@ -1176,6 +1321,11 @@ pub fn GunPage() -> impl IntoView {
                 "Nestfire/Ironcraft 프레임은 총이 아닙니다. 인벤에서 Gun Part를 프레임에 쓰면 둘 다 소모되고 완성총이 나옵니다. 탄창으로는 안 됩니다.",
                 "Nestfire/Ironcraft frames are not guns. Use a Gun Part on the frame in inventory — both are consumed and the firearm appears. Magazines will not assemble it.",
             ),
+            vec![
+                gp("game/gun-nestfire.png", "네스트파이어", "Nestfire", false),
+                gp("game/gun-ironcraft.png", "아이언크래프트", "Ironcraft", false),
+                gp("game/gun-parts.png", "총기 부품", "Gun parts", false),
+            ],
         ),
         (
             |t| t.s("분해·수리", "Salvage and refurbish"),
@@ -1183,6 +1333,11 @@ pub fn GunPage() -> impl IntoView {
                 "쓸모없는 일반 총에 Screwdriver → Gun Parts. 남길 총에는 Parts로 컨디션 1단계 시도(Poor→Fair→Good→Excellent). 반복할수록 성공률이 오릅니다.",
                 "Screwdriver on an unwanted ordinary gun → Gun Parts. Parts on a keeper try one condition step (Poor→Fair→Good→Excellent). Repeats raise the success chance.",
             ),
+            vec![
+                gp("game/gun-screwdriver.png", "드라이버", "Screwdriver", true),
+                gp("game/gun-parts.png", "총기 부품", "Gun parts", false),
+                gp("game/gun-liberator.png", "리버레이터", "Liberator", false),
+            ],
         ),
         (
             |t| t.s("모드 장착·주문 맞추기", "Fit mods for orders"),
@@ -1190,6 +1345,12 @@ pub fn GunPage() -> impl IntoView {
                 "슬롯: Stock·Rail·Magazine·Underbarrel·Barrel·Special×3. 구경만 같다고 탄창이 맞는 건 아닙니다. 주문은 Firepower 등 수치가 ‘초과’여야 하고, 같은 값은 실패입니다.",
                 "Slots: Stock, Rail, Magazine, Underbarrel, Barrel, Special×3. Matching caliber alone does not prove a mag fits. Order stats must be strictly above the number — equal fails.",
             ),
+            vec![
+                gp("game/gun-mod-metal.png", "메탈 프린터", "Metal printer", true),
+                gp("game/gun-mod-cnc.png", "CNC", "CNC", true),
+                gp("game/gun-mag22.png", ".22 탄창", ".22 mag", false),
+                gp("game/gun-mag10.png", "10mm 탄창", "10mm mag", false),
+            ],
         ),
         (
             |t| t.s("허가증·손님", "Permits and buyers"),
@@ -1197,6 +1358,10 @@ pub fn GunPage() -> impl IntoView {
                 "허가증을 쇼케이스에 두면 총기 손님 확률이 오릅니다. Lower는 기본, 용병은 중급, Upper는 고급을 요구합니다. ‘베스트’ 주문은 시세+50%.",
                 "Displaying a permit raises gun-buyer odds. Lower Levels want basics, mercenaries mid-tier, Upper Levels high-tier. “Best gun” orders pay market +50%.",
             ),
+            vec![
+                gp("game/gun-permit.png", "허가증", "Permit", false),
+                gp("game/gun-liberator.png", "리버레이터", "Liberator", false),
+            ],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -1213,8 +1378,10 @@ pub fn GunPage() -> impl IntoView {
             "Figures from the gunsmithing guide and wiki.gg Gunsmith / Gun Parts / Gun mods. Patches may change them.",
         ),
     ];
+    let help = RwSignal::new(false);
     view! {
         <GuideShell
+            help=help
             title=|t| t.s("총기공", "Gunsmith")
             blurb=|t| t.s(
                 "3D 프린터로 총·부품·모드를 만들고 허가증 아래 판매합니다. 시작 키트는 프린터, Liberator/Nestfire, 모드·탄약, Screwdriver, Class I Permit입니다.",
@@ -1228,7 +1395,7 @@ pub fn GunPage() -> impl IntoView {
             steps=steps
             tips=tips
         >
-            <GunRoster/>
+            <GunRoster help=help />
         </GuideShell>
     }
 }

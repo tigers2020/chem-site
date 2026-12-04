@@ -15,6 +15,15 @@ trunk serve --open                # 개발 서버 (http://127.0.0.1:8080)
 trunk build --release             # dist/ 에 정적 사이트 생성 → 아무 정적 호스팅에 올리면 됨
 ```
 
+## Ads
+
+Google AdSense can run on GitHub Pages. The script and `ads.txt` are already wired; both stay off until the publisher id is filled in.
+
+1. After approval, set `CLIENT` in `src/ads.rs` to `ca-pub-…`.
+2. Uncomment the seller line in `ads.txt` and use the same number as `pub-…` (drop the `ca-` prefix).
+3. Optional: set `SLOT` to a manual unit id. Without it, only Auto ads run.
+4. `trunk build --release` and publish `dist/`, including `ads.txt` at the site root. A custom domain reviews more easily than `github.io`.
+
 ## 검증
 
 ```bash

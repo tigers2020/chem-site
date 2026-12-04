@@ -1,6 +1,7 @@
-﻿mod calc;
+﻿mod ads;
+mod calc;
 mod guides;
-mod i18n;
+pub(crate) mod i18n;
 
 use calc::*;
 use guides::{AquaPage, GunPage, JunkPage, RatPage};
@@ -8,6 +9,7 @@ use i18n::{decode_overrides, encode_overrides, Lang, Tx};
 use leptos::prelude::*;
 
 fn main() {
+    ads::install();
     leptos::mount::mount_to_body(App);
 }
 
@@ -48,6 +50,80 @@ enum Section {
     Gun,
 }
 
+fn section_path(section: Section) -> &'static str {
+    match section {
+        Section::Home => "/",
+        Section::Chem => "/chem",
+        Section::Brew => "/brewing",
+        Section::Grow => "/hydroponics",
+        Section::Junk => "/junker",
+        Section::Aqua => "/aqua",
+        Section::Rat => "/rats",
+        Section::Gun => "/guns",
+    }
+}
+
+fn section_from_path(path: &str) -> Section {
+    let path = if path.len() > 1 { path.trim_end_matches('/') } else { path };
+    match path {
+        "/chem" => Section::Chem,
+        "/brewing" => Section::Brew,
+        "/hydroponics" => Section::Grow,
+        "/junker" => Section::Junk,
+        "/aqua" => Section::Aqua,
+        "/rats" => Section::Rat,
+        "/guns" => Section::Gun,
+        _ => Section::Home,
+    }
+}
+
+fn window_path() -> String {
+    web_sys::window()
+        .and_then(|w| w.location().pathname().ok())
+        .unwrap_or_else(|| "/".to_string())
+}
+
+fn push_section(section: Section) {
+    let Some(win) = web_sys::window() else { return };
+    let next = section_path(section);
+    let current = window_path();
+    let current = if current.len() > 1 {
+        current.trim_end_matches('/').to_string()
+    } else {
+        current
+    };
+    if current == next {
+        return;
+    }
+    if let Ok(hist) = win.history() {
+        let _ = hist.push_state_with_url(&web_sys::wasm_bindgen::JsValue::NULL, "", Some(next));
+    }
+}
+
+fn open_section(
+    dest: Section,
+    section: RwSignal<Section>,
+    seen_chem: RwSignal<bool>,
+    seen_brew: RwSignal<bool>,
+    seen_grow: RwSignal<bool>,
+    seen_junk: RwSignal<bool>,
+    seen_aqua: RwSignal<bool>,
+    seen_rat: RwSignal<bool>,
+    seen_gun: RwSignal<bool>,
+) {
+    match dest {
+        Section::Chem => seen_chem.set(true),
+        Section::Brew => seen_brew.set(true),
+        Section::Grow => seen_grow.set(true),
+        Section::Junk => seen_junk.set(true),
+        Section::Aqua => seen_aqua.set(true),
+        Section::Rat => seen_rat.set(true),
+        Section::Gun => seen_gun.set(true),
+        Section::Home => {}
+    }
+    section.set(dest);
+}
+
 #[component]
 fn App() -> impl IntoView {
     // 언어 + 사용자 용어 표기 (브라우저에 저장)
@@ -57,14 +133,15 @@ fn App() -> impl IntoView {
     Effect::new(move |_| over.with(|m| save(KEY_TERMS, &encode_overrides(m))));
     let tx = Memo::new(move |_| Tx { lang: lang.get(), ko_over: over.get() });
     provide_context(tx);
-    let section = RwSignal::new(Section::Home);
-    let seen_chem = RwSignal::new(false);
-    let seen_brew = RwSignal::new(false);
-    let seen_grow = RwSignal::new(false);
-    let seen_junk = RwSignal::new(false);
-    let seen_aqua = RwSignal::new(false);
-    let seen_rat = RwSignal::new(false);
-    let seen_gun = RwSignal::new(false);
+    let initial = section_from_path(&window_path());
+    let section = RwSignal::new(initial);
+    let seen_chem = RwSignal::new(initial == Section::Chem);
+    let seen_brew = RwSignal::new(initial == Section::Brew);
+    let seen_grow = RwSignal::new(initial == Section::Grow);
+    let seen_junk = RwSignal::new(initial == Section::Junk);
+    let seen_aqua = RwSignal::new(initial == Section::Aqua);
+    let seen_rat = RwSignal::new(initial == Section::Rat);
+    let seen_gun = RwSignal::new(initial == Section::Gun);
     Effect::new(move |_| {
         if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
             if let Some(el) = doc.document_element() {
@@ -107,18 +184,32 @@ fn App() -> impl IntoView {
     ];
 
     let go = move |dest: Section| {
-        match dest {
-            Section::Chem => seen_chem.set(true),
-            Section::Brew => seen_brew.set(true),
-            Section::Grow => seen_grow.set(true),
-            Section::Junk => seen_junk.set(true),
-            Section::Aqua => seen_aqua.set(true),
-            Section::Rat => seen_rat.set(true),
-            Section::Gun => seen_gun.set(true),
-            Section::Home => {}
-        }
-        section.set(dest);
+        open_section(
+            dest, section, seen_chem, seen_brew, seen_grow, seen_junk, seen_aqua, seen_rat, seen_gun,
+        );
+        push_section(dest);
     };
+    // 뒤로/앞으로. 리스너는 앱이 살아있는 동안 유지한다.
+    {
+        use web_sys::wasm_bindgen::{closure::Closure, JsCast};
+        let on_pop = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            open_section(
+                section_from_path(&window_path()),
+                section,
+                seen_chem,
+                seen_brew,
+                seen_grow,
+                seen_junk,
+                seen_aqua,
+                seen_rat,
+                seen_gun,
+            );
+        });
+        if let Some(win) = web_sys::window() {
+            let _ = win.add_event_listener_with_callback("popstate", on_pop.as_ref().unchecked_ref());
+        }
+        on_pop.forget();
+    }
 
     view! {
         <div class="topbar">
@@ -159,7 +250,7 @@ fn App() -> impl IntoView {
                 </button>
             </nav>
             <label class="lang">
-                <span>"Language"</span>
+                <span>{move || tx.with(|t| t.s("언어", "Language"))}</span>
                 <select on:change=move |ev| lang.set(Lang::from_code(&event_target_value(&ev)))>
                     <option value="en" selected=move || lang.get() == Lang::En>"English"</option>
                     <option value="ko" selected=move || lang.get() == Lang::Ko>"한국어 (한글 패치)"</option>
@@ -298,15 +389,22 @@ fn App() -> impl IntoView {
                     let (g, m) = grade(e.purity());
                     let cap = e.heat_setpoint_c(0.0) as i64;
                     let lock = if e.heating < 2 {
-                        t.s(&format!("고정 {cap}°C"), &format!("locked {cap}°C"))
+                        tr!(t, "고정 {}°C", "locked {}°C", cap)
                     } else {
                         t.s("최대 160°C", "max 160°C")
                     };
                     tr!(t,
-                        "{} 손실 {:.0}% · 최대 순도 {:.0}% · 적용 {:.1}% → {} ×{:.2} · {} ×{} {}",
-                        "{} loss {:.0}% · max purity {:.0}% · applied {:.1}% → {} ×{:.2} · {} ×{} {}",
-                        t.t("blender"), e.loss() * 100.0, e.max_purity() * 100.0, e.purity() * 100.0, t.t(g), m,
-                        t.t("heating_plate"), e.heat_rate() as i64, lock)
+                        "{} 손실 {}% · 최대 순도 {}% · 적용 {}% → {} ×{} · {} ×{} {}",
+                        "{} loss {}% · max purity {}% · applied {}% → {} ×{} · {} ×{} {}",
+                        t.t("blender"),
+                        format!("{:.0}", e.loss() * 100.0),
+                        format!("{:.0}", e.max_purity() * 100.0),
+                        format!("{:.1}", e.purity() * 100.0),
+                        t.t(g),
+                        format!("{:.2}", m),
+                        t.t("heating_plate"),
+                        e.heat_rate() as i64,
+                        lock)
                 })
             }}
         </p>
@@ -367,7 +465,32 @@ fn App() -> impl IntoView {
         <div class="page" style:display=move || if section.get() == Section::Gun { "block" } else { "none" }>
             {move || seen_gun.get().then(|| view! { <GunPage/> })}
         </div>
+        <AdBanner/>
     }
+}
+
+/// One responsive unit, shown only after CLIENT and SLOT are filled in.
+#[component]
+fn AdBanner() -> impl IntoView {
+    let tx = use_tx();
+    if !ads::enabled() || ads::SLOT.is_empty() {
+        return ().into_any();
+    }
+    Effect::new(move |_| ads::push_unit());
+    view! {
+        <aside class="ad-slot">
+            <span class="ad-lab">{move || tx.with(|t| t.s("광고", "Ad"))}</span>
+            <ins
+                class="adsbygoogle"
+                style="display:block"
+                data-ad-client=ads::CLIENT
+                data-ad-slot=ads::SLOT
+                data-ad-format="auto"
+                data-full-width-responsive="true"
+            ></ins>
+        </aside>
+    }
+    .into_any()
 }
 
 /// 한 번 열리기 전에는 그리지 않는다. 연 뒤에는 숨기기만 해서 입력값이 남는다.
@@ -470,39 +593,157 @@ fn marked_text(text: String) -> AnyView {
     }
 }
 
+/// 단계 칸에 붙는 기계 또는 재료 그림.
+#[derive(Clone, PartialEq)]
+struct StationPic {
+    pub src: &'static str,
+    pub label: String,
+    pub machine: bool,
+}
+
+fn station_machine(key: &str) -> bool {
+    matches!(key, "blender" | "evaporator" | "chem_finisher" | "heating_plate" | "scanner" | "water_pitcher")
+}
+
+fn station_src(key: &str) -> &'static str {
+    match key {
+        "blender" => "game/chem-blender.png",
+        "evaporator" => "game/chem-evaporator.png",
+        "chem_finisher" => "game/chem-finisher-ico.png",
+        "heating_plate" => "game/heating-plate.png",
+        "scanner" => "game/chem-scanner.png",
+        "dream_cap" => "game/dream-cap.png",
+        "dream_mush" => "game/chem-dream.png",
+        "dream_extract" => "game/vial-dream.png",
+        "dream_dust" => "game/item-dream-dust.png",
+        "nightmare_cap" => "game/nightmare-cap.png",
+        "nightmare_mush" => "game/item-nightmare-dust.png",
+        "extract" | "nightmare_dust" => "game/vial-nightmare.png",
+        "coffee_bean" => "game/coffee-bean.png",
+        "coffee_mush" => "game/grow-coffee.png",
+        "caffeine" => "game/vial-caffeine.png",
+        "caffeine_pill" => "game/chem-caf-pill.png",
+        "kotton" => "game/kotton-fabric.png",
+        "water_filter" => "game/water-filter.png",
+        "water_pitcher" => "game/water-pitcher.png",
+        "phanta" | "phanta_pill" => "game/phanta.png",
+        "nomore" | "nomore_injector" => "game/nomore.png",
+        "vial" => "game/vial-dream.png",
+        "acid" => "game/bottle-acid.png",
+        "base" => "game/bottle-base.png",
+        "lipobond" => "game/bottle-lipobond.png",
+        "reducing" => "game/bottle-reducing.png",
+        "water" => "game/water-ration.png",
+        "nmethylol" => "game/bottle-methylol.png",
+        "restricted_pack" => "game/chem-supplies.png",
+        _ => "game/chem-module.png",
+    }
+}
+
+fn keys_to_pics(tx: &Tx, keys: &[&str]) -> Vec<StationPic> {
+    keys.iter()
+        .map(|k| StationPic {
+            src: station_src(k),
+            label: tx.t(k),
+            machine: station_machine(k),
+        })
+        .collect()
+}
+
+fn slot_view(p: StationPic) -> impl IntoView {
+    let src = p.src;
+    let label = p.label;
+    let machine = p.machine;
+    let alt = label.clone();
+    let tip = label.clone();
+    view! {
+        <span class="slot" class:machine=machine title=tip>
+            <img class="px" src=src alt=alt width="64" height="40" />
+            <span class="slot-name">{label}</span>
+        </span>
+    }
+}
+
+/// 기계는 왼쪽 칸, 재료는 오른쪽 칸. 둘 다 있으면 화살표로 잇는다.
+#[component]
+fn SpriteBench(pics: Signal<Vec<StationPic>>) -> impl IntoView {
+    let machines = Signal::derive(move || pics.get().into_iter().filter(|p| p.machine).collect::<Vec<_>>());
+    let mats = Signal::derive(move || pics.get().into_iter().filter(|p| !p.machine).collect::<Vec<_>>());
+    view! {
+        <div class="bench">
+            {move || {
+                let ms = machines.get();
+                (!ms.is_empty()).then(|| view! {
+                    <div class="well machines">
+                        {ms.into_iter().map(slot_view).collect_view()}
+                    </div>
+                })
+            }}
+            {move || {
+                let both = !machines.with(Vec::is_empty) && !mats.with(Vec::is_empty);
+                both.then(|| view! { <span class="bench-arrow" aria-hidden="true">"→"</span> })
+            }}
+            {move || {
+                let ms = mats.get();
+                (!ms.is_empty()).then(|| view! {
+                    <div class="well mats">
+                        {ms.into_iter().map(slot_view).collect_view()}
+                    </div>
+                })
+            }}
+        </div>
+    }
+}
+
 /// 체크 한 칸. 제목·설명은 신호라서 숫자를 다시 써도 체크박스 DOM은 그대로다.
 #[component]
 fn CheckRow(
     title: Signal<String>,
     detail: Signal<String>,
     temp: Signal<Option<&'static str>>,
+    pics: Signal<Vec<&'static str>>,
     index: usize,
     number: usize,
     checked: RwSignal<Vec<bool>>,
     now: Signal<bool>,
 ) -> impl IntoView {
     let tx = use_tx();
+    let open = RwSignal::new(false);
     let done = move || checked.with(|c| c.get(index).copied().unwrap_or(false));
+    let toggle = move || {
+        checked.update(|c| {
+            if index >= c.len() { c.resize(index + 1, false); }
+            c[index] = !c[index];
+        });
+    };
+    let bench = Signal::derive(move || tx.with(|t| keys_to_pics(t, &pics.get())));
     view! {
-        <li class:done=done class:now=move || now.get()>
-            <label>
-                <input type="checkbox"
-                    prop:checked=done
-                    on:change=move |_| checked.update(|c| {
-                        if index >= c.len() { c.resize(index + 1, false); }
-                        c[index] = !c[index];
-                    }) />
+        <li class="station" class:done=done class:now=move || now.get() class:open=move || open.get()>
+            <div class="station-row" on:click=move |_| toggle()>
+                <label class="station-tick" on:click=|ev| ev.stop_propagation()>
+                    <input type="checkbox"
+                        prop:checked=done
+                        on:change=move |_| toggle() />
+                </label>
                 <span class="num">{number}</span>
-                <span class="body">
-                    {move || now.get().then(|| view! {
-                        <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
-                    })}
-                    <b>{move || title.get()}</b>
-                    {move || temp.get().map(|t| view! { <span class="temp">{t}</span> })}
-                    <br />
-                    <span class="detail">{move || marked_text(detail.get())}</span>
-                </span>
-            </label>
+                <button type="button" class="station-face"
+                    aria-expanded=move || open.get() || now.get()
+                    on:click=move |_| open.update(|v| *v = !*v)>
+                    <span class="station-copy">
+                        {move || now.get().then(|| view! {
+                            <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
+                        })}
+                        <b>{move || title.get()}</b>
+                        {move || temp.get().map(|t| view! { <span class="temp">{t}</span> })}
+                    </span>
+                    <SpriteBench pics=bench />
+                </button>
+            </div>
+            <div class="station-detail">
+                <div class="detail-inner">
+                    <p class="detail">{move || marked_text(detail.get())}</p>
+                </div>
+            </div>
         </li>
     }
 }
@@ -531,6 +772,14 @@ fn child_temp(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<Option<&'s
         s.get(ord).and_then(|st| st.children.get(j)).and_then(|c| c.temp)
     }))
 }
+fn step_pics(steps: Memo<Vec<Step>>, ord: usize) -> Signal<Vec<&'static str>> {
+    Signal::derive(move || steps.with(|s| s.get(ord).map(|st| st.pics.clone()).unwrap_or_default()))
+}
+fn child_pics(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<Vec<&'static str>> {
+    Signal::derive(move || steps.with(|s| {
+        s.get(ord).and_then(|st| st.children.get(j)).map(|c| c.pics.clone()).unwrap_or_default()
+    }))
+}
 
 /// 공정 한 칸. 단계 수가 같으면 칸을 유지하고 문장만 바꾼다.
 /// 부모 체크는 자식이 모두 켜져 있을 때 켜지고, 누르면 자식을 한꺼번에 바꾼다.
@@ -553,6 +802,7 @@ fn StepSlot(
                 title=step_title(steps, ord)
                 detail=step_detail(steps, ord)
                 temp=step_temp(steps, ord)
+                pics=step_pics(steps, ord)
                 index=index
                 number=number
                 checked=checked
@@ -565,34 +815,55 @@ fn StepSlot(
         };
         let title = step_title(steps, ord);
         let detail = step_detail(steps, ord);
+        let bench = Signal::derive(move || {
+            tx.with(|t| {
+                let keys = steps.with(|s| s.get(ord).map(|st| st.pics.clone()).unwrap_or_default());
+                keys_to_pics(t, &keys)
+            })
+        });
+        let open = RwSignal::new(false);
         let idle = Signal::derive(|| false);
+        let toggle = move || {
+            checked.update(|c| {
+                let end = child_start + n;
+                if c.len() < end { c.resize(end, false); }
+                let on = !(0..n).all(|j| c[child_start + j]);
+                for j in 0..n { c[child_start + j] = on; }
+            });
+        };
         view! {
-            <li class="group" class:done=done class:now=move || now.get()>
-                <label>
-                    <input type="checkbox"
-                        prop:checked=done
-                        on:change=move |_| checked.update(|c| {
-                            let end = child_start + n;
-                            if c.len() < end { c.resize(end, false); }
-                            let on = !(0..n).all(|j| c[child_start + j]);
-                            for j in 0..n { c[child_start + j] = on; }
-                        }) />
+            <li class="group station" class:done=done class:now=move || now.get() class:open=move || open.get()>
+                <div class="station-row" on:click=move |_| toggle()>
+                    <label class="station-tick" on:click=|ev| ev.stop_propagation()>
+                        <input type="checkbox"
+                            prop:checked=done
+                            on:change=move |_| toggle() />
+                    </label>
                     <span class="num">{number}</span>
-                    <span class="body">
-                        {move || now.get().then(|| view! {
-                            <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
-                        })}
-                        <b>{move || title.get()}</b>
-                        <br />
-                        <span class="detail">{move || marked_text(detail.get())}</span>
-                    </span>
-                </label>
+                    <button type="button" class="station-face"
+                        aria-expanded=move || open.get() || now.get()
+                        on:click=move |_| open.update(|v| *v = !*v)>
+                        <span class="station-copy">
+                            {move || now.get().then(|| view! {
+                                <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
+                            })}
+                            <b>{move || title.get()}</b>
+                        </span>
+                        <SpriteBench pics=bench />
+                    </button>
+                </div>
+                <div class="station-detail">
+                    <div class="detail-inner">
+                        <p class="detail">{move || marked_text(detail.get())}</p>
+                    </div>
+                </div>
                 <ol class="steps sub">
                     {(0..n).map(|j| view! {
                         <CheckRow
                             title=child_title(steps, ord, j)
                             detail=child_detail(steps, ord, j)
                             temp=child_temp(steps, ord, j)
+                            pics=child_pics(steps, ord, j)
                             index=child_start + j
                             number=j + 1
                             checked=checked
@@ -674,6 +945,10 @@ fn ProductLayout(
                     <h3>{move || tx.with(|t| t.s("가지고 있는 개수", "What you have"))}</h3>
                     <div class="asks">{inputs}</div>
                 </section>
+                <p class="say steps-hint">{move || tx.with(|t| t.s(
+                    "기계는 왼쪽, 넣는 재료는 오른쪽입니다. 단계에 마우스를 올리거나 누르면 방법이 나옵니다.",
+                    "The machine sits on the left, materials on the right. Hover or press a step for the method.",
+                ))}</p>
                 <ol class="steps">
                     <For each=move || rows.get() key=|row| row.0 let(row)>
                         <StepSlot ord=row.0 index=row.1 n=row.2 steps=steps checked=checked current=current />
@@ -800,7 +1075,7 @@ fn brew_note(t: &Tx, o: &BrewOut, is_best: bool) -> String {
 
 const CHEM_CARDS: &[(&str, TxText, TxText, TxText)] = &[
     (
-        "game/dream-dust.png",
+        "game/vial-dream.png",
         |t| t.t("dream_dust"),
         |t| t.s("드림 캡 → 바이알", "Dream Cap → vials"),
         |t| t.s(
@@ -809,7 +1084,7 @@ const CHEM_CARDS: &[(&str, TxText, TxText, TxText)] = &[
         ),
     ),
     (
-        "game/nightmare-dust.png",
+        "game/vial-nightmare.png",
         |t| t.t("nightmare_dust"),
         |t| t.s("드림 추출물 분기", "From dream extract"),
         |t| t.s(
@@ -818,7 +1093,7 @@ const CHEM_CARDS: &[(&str, TxText, TxText, TxText)] = &[
         ),
     ),
     (
-        "game/caffeine.png",
+        "game/chem-caf-pill.png",
         |t| t.t("caffeine_pill"),
         |t| t.s("커피콩 → 알약", "Coffee beans → pills"),
         |t| t.s(
@@ -974,15 +1249,15 @@ const BREW_YEAST_META: &[(&str, TxText, TxText)] = &[
 ];
 
 #[component]
-fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) -> impl IntoView {
+fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>, help: RwSignal<bool>) -> impl IntoView {
     let tx = use_tx();
     let active = Signal::derive(move || chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r))));
     view! {
         <section class="panel fish-roster">
             <h3>{move || tx.with(|t| t.s("효모 · 클릭해서 보기", "Yeast · click to view"))}</h3>
             <p class="panel-help">{move || tx.with(|t| t.s(
-                "아이콘을 클릭하면 아래 한 칸에 결과·요령·점수 설명이 같이 나옵니다.",
-                "Click an icon — results, tips and score rules share one panel below.",
+                "효모 아이콘은 이익을 비교합니다. 도움말은 점수·숙성·전력 팁을 엽니다.",
+                "Yeast icons compare profit. Help opens the score, aging and power tips.",
             ))}</p>
             <div class="fish-grid" role="list">
                 {(0..5).map(|i| {
@@ -991,9 +1266,9 @@ fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) ->
                         <button
                             type="button"
                             class="fish-item"
-                            class:on=move || active.get() == i
+                            class:on=move || !help.get() && active.get() == i
                             role="listitem"
-                            on:click=move |_| chosen.set(Some(i))
+                            on:click=move |_| { help.set(false); chosen.set(Some(i)); }
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
                             <span class="fish-name">{move || tx.with(|t| yeast_name(t, i))}</span>
@@ -1002,9 +1277,16 @@ fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) ->
                         </button>
                     }
                 }).collect_view()}
+                <HelpCard open=help />
             </div>
             <div class="fish-detail" aria-live="polite">
                 {move || {
+                    if help.get() {
+                        return help_blurb(|t| t.s(
+                            "아래 팁은 점수, 숙성, 전력, 이익 계산입니다. 효모 아이콘을 누르면 다시 비교로 돌아갑니다.",
+                            "The tips below cover score, aging, power and profit. Click a yeast icon to go back to the comparison.",
+                        )).into_any();
+                    }
                     let i = active.get().min(4);
                     let (icon, tag, notes) = BREW_YEAST_META[i];
                     let best = rows.with(|r| best_brew(r));
@@ -1068,7 +1350,7 @@ fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) ->
                                 ))}</p>
                             </div>
                         </div>
-                    }
+                    }.into_any()
                 }}
             </div>
         </section>
@@ -1080,7 +1362,7 @@ const GROW_CROP_META: &[(&str, TxText, TxText)] = &[
         "game/grow-dream.png",
         |t| t.s("드림 / 밀 / 악몽 모듈", "Dream / Meal / Nightmare mods"),
         |t| t.s(
-            "기본 드림 캡. 중화 모듈이면 밀 캡, 악몽 모듈이면 악몽 캡(성능·효능 패널티).",
+            "기본 드림 캡. 중화 모듈이면 식사 캡, 악몽 모듈이면 악몽 캡(성능·효능 패널티).",
             "Base Dream Cap. Neutralizer → Meal Cap; Nightmare module → Nightmare Cap (perf/eff penalties).",
         ),
     ),
@@ -1135,15 +1417,15 @@ const GROW_CROP_META: &[(&str, TxText, TxText)] = &[
 ];
 
 #[component]
-fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> impl IntoView {
+fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>, help: RwSignal<bool>) -> impl IntoView {
     let tx = use_tx();
     let active = Signal::derive(move || chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r))));
     view! {
         <section class="panel fish-roster">
             <h3>{move || tx.with(|t| t.s("작물 · 클릭해서 보기", "Crops · click to view"))}</h3>
             <p class="panel-help">{move || tx.with(|t| t.s(
-                "아이콘을 클릭하면 아래 한 칸에 결과·모듈 요령·계산 설명이 같이 나옵니다.",
-                "Click an icon — results, module tips and how the math works share one panel below.",
+                "작물 아이콘은 수확과 이익을 비교합니다. 도움말은 모듈·건강·전력 팁을 엽니다.",
+                "Crop icons compare harvest and profit. Help opens the module, health and power tips.",
             ))}</p>
             <div class="fish-grid" role="list">
                 {(0..7).map(|i| {
@@ -1152,9 +1434,9 @@ fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> 
                         <button
                             type="button"
                             class="fish-item"
-                            class:on=move || active.get() == i
+                            class:on=move || !help.get() && active.get() == i
                             role="listitem"
-                            on:click=move |_| chosen.set(Some(i))
+                            on:click=move |_| { help.set(false); chosen.set(Some(i)); }
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
                             <span class="fish-name">{move || tx.with(|t| crop_name(t, i))}</span>
@@ -1163,9 +1445,16 @@ fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> 
                         </button>
                     }
                 }).collect_view()}
+                <HelpCard open=help />
             </div>
             <div class="fish-detail" aria-live="polite">
                 {move || {
+                    if help.get() {
+                        return help_blurb(|t| t.s(
+                            "아래 팁은 공통 모듈, 작물 전용 모듈, 이익 계산입니다. 작물 아이콘을 누르면 다시 비교로 돌아갑니다.",
+                            "The tips below cover shared modules, crop modules and profit. Click a crop icon to go back to the comparison.",
+                        )).into_any();
+                    }
                     let i = active.get().min(6);
                     let (icon, tag, notes) = GROW_CROP_META[i];
                     let best = rows.with(|r| best_grow(r));
@@ -1233,11 +1522,130 @@ fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> 
                                 ))}</p>
                             </div>
                         </div>
-                    }
+                    }.into_any()
                 }}
             </div>
         </section>
     }
+}
+
+fn brew_tip_page() -> impl IntoView {
+    tip_page(vec![
+        (
+            |t| t.s("사용법", "How to use"),
+            vec![
+                |t| t.s(
+                    "확대경으로 베리 상태를 본 뒤 병에 넣고, 749 mL 이상이 되도록 물을 채웁니다. 물 배급 한 통은 750 mL입니다.",
+                    "Check berries with a magnifying glass, put them in the bottle, and fill to at least 749 mL. One water ration is 750 mL.",
+                ),
+                |t| t.s(
+                    "효모 아이콘을 누르면 그 효모의 이익이 열립니다. 도움말 카드를 다시 누르거나 효모를 고르면 비교로 돌아갑니다.",
+                    "Click a yeast icon to open that yeast's profit. Click Help again, or pick a yeast, to return to the comparison.",
+                ),
+                |t| t.s(
+                    "같은 재료로 나란히 담그면 판매와 재료값이 병 수만큼 곱해집니다.",
+                    "Parallel bottles multiply the sale and the ingredient cost.",
+                ),
+            ],
+        ),
+        (
+            |t| t.s("이익", "Profit"),
+            vec![
+                |t| t.s(
+                    "이익 = 판매 기본값 − 베리 14 cr×줌 − 효모값 − 전력비. 효모 10 / 슈퍼 20 / 리액터 0. 물·빈 병·기계값은 빼지 않습니다.",
+                    "Profit = sale base − 14 cr per handful − yeast − power. Yeast 10 / super 20 / reactor 0. Water, empty bottle and machine prices stay out.",
+                ),
+                |t| t.s(
+                    "합성 효모는 항상 Gloomberry Wine으로 고정됩니다. 위키에 가격이 없어 단가는 직접 넣으세요.",
+                    "Synthetic yeast always locks to Gloomberry Wine. The wiki lists no price — set the synthetic cost yourself.",
+                ),
+            ],
+        ),
+        (
+            |t| t.s("점수", "Score"),
+            vec![
+                |t| t.s(
+                    "점수: 줌(작음+2·보통+1·덜/과익 0·곰팡이−1, 2줌↑ +1) + 효모 +1 + 물(순수/고품질+1 … 거터−3). 6+=마스터, 5=리저브, 3–4=프로덕션.",
+                    "Score: handfuls (small +2, normal +1, under/over 0, moldy −1, 2+ handfuls +1) + yeast +1 + water (pure/high +1 … gutter −3). 6+=Master, 5=Reserve, 3–4=Production.",
+                ),
+            ],
+        ),
+        (
+            |t| t.s("숙성과 전력", "Aging and power"),
+            vec![
+                |t| t.s(
+                    "발효가 끝난 뒤 병이 앉아 있는 밤. 1밤마다 기본값 +3.",
+                    "Nights the finished bottle sits. Each night adds 3 to the base value.",
+                ),
+                |t| t.s(
+                    "에이지웰 0이면 선반입니다. 1 이상이면 그 밤을 에이지웰에서 보냅니다. 전력은 기계마다 한 번입니다.",
+                    "0 AgeWells is a shelf. 1 or more spends those nights in an AgeWell. Power is once per machine.",
+                ),
+                |t| t.s(
+                    "에이지웰 품질 125마다 하룻밤에 숙성이 1단 더 붙습니다. 성능과 효능이 기본 24 kJ를 줄입니다. 최소 1 kJ.",
+                    "Each 125 AgeWell quality adds one more aging step per night. Performance and efficiency cut the 24 kJ base. The floor is 1 kJ.",
+                ),
+                |t| t.s(
+                    "전류 변환기 기본 1.5. 발효 자체는 전력을 쓰지 않습니다.",
+                    "A current converter starts at 1.5. Fermentation itself uses no power.",
+                ),
+            ],
+        ),
+    ])
+}
+
+fn grow_tip_page() -> impl IntoView {
+    tip_page(vec![
+        (
+            |t| t.s("사용법", "How to use"),
+            vec![
+                |t| t.s(
+                    "성능·효능·품질은 모든 기계에 더하는 공통 모듈입니다. 전용 모듈 개수는 그 작물의 밤·전력·수확에만 더해집니다.",
+                    "Performance, efficiency and quality are shared modules on every machine. Specialist counts change nights, power and harvest for that crop only.",
+                ),
+                |t| t.s(
+                    "작물 아이콘을 누르면 그 수확이 열립니다. 도움말 카드를 다시 누르거나 작물을 고르면 비교로 돌아갑니다.",
+                    "Click a crop icon to open that harvest. Click Help again, or pick a crop, to return to the comparison.",
+                ),
+            ],
+        ),
+        (
+            |t| t.s("공통 모듈", "Shared modules"),
+            vec![
+                |t| t.s("성능은 모듈 %를 합친 값입니다. 양수 25마다 작업이 1 오릅니다.", "Performance is the sum of the module percents. Each +25 adds 1 work."),
+                |t| t.s("효능은 전력에 씁니다. 100이면 하룻밤 1 kJ까지 내려갑니다.", "Efficiency changes power. 100 brings a night down to 1 kJ."),
+                |t| t.s("품질은 절반을 버린 뒤 개수에 곱합니다. 0.5는 올려 셉니다.", "Quality keeps half, truncates it, then applies it to the count. Halves round away from zero."),
+                |t| t.s("같은 기계가 나란히 돌면 수확, 물, 전력, 이익이 그 배수입니다.", "Parallel machines multiply harvest, water, power and profit."),
+                |t| t.s("양분이 범위를 벗어나면 건강이 깎입니다. 모자라면 작업 1점당 1, 넘치면 0.5. 그 결과를 건강에 넣습니다.", "Nutrients outside the crop range cut health: 1 per work point when short, 0.5 when over. Type that result into Health."),
+                |t| t.s("전류 변환기 기본 1.5. 전자 부품 하나마다 0.1씩 내려가고, 최대 5개입니다.", "A current converter starts at 1.5. Each electronic part takes off 0.1, up to 5."),
+            ],
+        ),
+        (
+            |t| t.s("작물 모듈", "Crop modules"),
+            vec![
+                |t| t.s("중화는 드림 캡 기계만. 1개당 성능 +15, 효능 +15, 캡 +2, 식사 캡.", "Neutralizer is Dream Cap machines only. Each is performance +15, efficiency +15, +2 caps, and Meal Caps."),
+                |t| t.s("악몽은 드림 캡 기계만. 1개당 성능 -33, 효능 -50. 중화 모듈이 있으면 식사 캡이 이깁니다.", "Nightmare is Dream Cap machines only. Each is performance -33 and efficiency -50. A neutralizer makes Meal Caps instead."),
+                |t| t.s("직조는 코튼 기계만. 1개당 성능 -50, 효능 -100. 천은 하나면 바뀝니다.", "Auto loom is Kotton machines only. Each is performance -50 and efficiency -100. One is enough to make fabric."),
+                |t| t.s("뉴트리프루트는 1개당 성능 -10, 효능 -10, 열매 +1.", "Nutrifruit: each module is performance -10, efficiency -10 and +1 fruit."),
+                |t| t.s("필러위드 생산 모듈은 1개당 효능 -25. 개수 +4는 한 번이고 씨앗은 안 돌아옵니다.", "Fillerweed production: each is efficiency -25. The +4 count happens once, and no seeds come back."),
+                |t| t.s("하이드로리드는 1개당 효능 -15. 필터 개수는 이 모듈 수입니다.", "Hydroreed: each is efficiency -15. Filter count is this module count."),
+                |t| t.s("커피콩 수확은 화학 카페인 알약 라인으로 넘기기 좋습니다.", "Coffee bean harvest feeds the chemistry caffeine-pill line cleanly."),
+            ],
+        ),
+        (
+            |t| t.s("이익", "Profit"),
+            vec![
+                |t| t.s(
+                    "이익 = 판매 기본값 + 돌아올 씨앗 기대값 − 심은 씨앗 − 전력비. 물(mL)과 기계 값 300 cr는 이익에서 빼지 않습니다.",
+                    "Profit = sale base + expected returned seeds − planted seed − power. Water (mL) and the 300 cr machine stay out of profit.",
+                ),
+                |t| t.s(
+                    "블룸베리 이익은 나무가 남은 뒤 수확 기준입니다. 첫 수확에는 씨앗 40 cr가 들어 있습니다.",
+                    "BloomBerry profit is a later harvest after the bush stays. The first harvest includes the 40 cr seed.",
+                ),
+            ],
+        ),
+    ])
 }
 
 #[component]
@@ -1280,6 +1688,7 @@ fn BrewPage() -> impl IntoView {
         }).collect::<Vec<_>>()
     });
     let chosen = RwSignal::new(None::<usize>);
+    let help = RwSignal::new(false);
     let handful: TxText = |t| t.s("줌", "");
     let none_unit: TxText = |t| t.s("개", "");
     let nights_unit: TxText = |t| t.s("밤", "");
@@ -1297,8 +1706,9 @@ fn BrewPage() -> impl IntoView {
             </div>
         </header>
         <div class="product brew">
-            <BrewYeastRoster chosen=chosen rows=rows />
+            <BrewYeastRoster chosen=chosen rows=rows help=help />
 
+            <div style:display=move || if help.get() { "none" } else { "block" }>
             <section class="panel">
                 <h3>{move || tx.with(|t| t.s("설정", "Settings"))}</h3>
                 <p class="panel-help">{move || tx.with(|t| t.s(
@@ -1339,6 +1749,10 @@ fn BrewPage() -> impl IntoView {
                     }).collect_view()}
                 </div>
             </section>
+            </div>
+            <div style:display=move || if help.get() { "block" } else { "none" }>
+                {brew_tip_page()}
+            </div>
         </div>
     }
 }
@@ -1379,7 +1793,7 @@ fn crop_name(t: &Tx, i: usize) -> String {
 fn grow_name(t: &Tx, k: GrowKind) -> String {
     match k {
         GrowKind::Dream => t.t("dream_cap"),
-        GrowKind::Meal => t.s("밀 캡", "Meal Cap"),
+        GrowKind::Meal => t.s("식사 캡", "Meal Cap"),
         GrowKind::Nightmare => t.t("nightmare_cap"),
         GrowKind::Coffee => t.t("coffee_bean"),
         GrowKind::Fiber => t.t("kotton_fiber"),
@@ -1551,6 +1965,7 @@ fn GrowPage() -> impl IntoView {
         }).collect::<Vec<_>>()
     });
     let chosen = RwSignal::new(None::<usize>);
+    let help = RwSignal::new(false);
     let pct: TxText = |t| t.s("%", "%");
     let none: TxText = |t| t.s("개", "");
     let cr_unit: TxText = |t| t.s("cr/kJ", "cr/kJ");
@@ -1560,8 +1975,8 @@ fn GrowPage() -> impl IntoView {
     let hint_mach: TxText = |t| t.s("같은 기계가 나란히 돌면 수확, 물, 전력, 이익이 그 배수입니다.", "Parallel machines multiply harvest, water, power and profit.");
     let hint_health: TxText = |t| t.s("양분이 범위를 벗어나면 건강이 깎입니다. 모자라면 작업 1점당 1, 넘치면 0.5. 그 결과를 여기 넣습니다.", "Nutrients outside the crop range cut health: 1 per work point when short, 0.5 when over. Type that result here.");
     let hint_power: TxText = |t| t.s("전류 변환기 기본 1.5. 전자 부품 하나마다 0.1씩 내려가고, 최대 5개입니다.", "A current converter starts at 1.5. Each electronic part takes off 0.1, up to 5.");
-    let hint_neu: TxText = |t| t.s("드림 캡 기계만. 1개당 성능 +15, 효능 +15, 캡 +2, 밀 캡.", "Dream Cap machines only. Each is performance +15, efficiency +15, +2 caps, and Meal Caps.");
-    let hint_night: TxText = |t| t.s("드림 캡 기계만. 1개당 성능 -33, 효능 -50. 중화 모듈이 있으면 밀 캡이 이깁니다.", "Dream Cap machines only. Each is performance -33 and efficiency -50. A neutralizer makes Meal Caps instead.");
+    let hint_neu: TxText = |t| t.s("드림 캡 기계만. 1개당 성능 +15, 효능 +15, 캡 +2, 식사 캡.", "Dream Cap machines only. Each is performance +15, efficiency +15, +2 caps, and Meal Caps.");
+    let hint_night: TxText = |t| t.s("드림 캡 기계만. 1개당 성능 -33, 효능 -50. 중화 모듈이 있으면 식사 캡이 이깁니다.", "Dream Cap machines only. Each is performance -33 and efficiency -50. A neutralizer makes Meal Caps instead.");
     let hint_loom: TxText = |t| t.s("코튼 기계만. 1개당 성능 -50, 효능 -100. 천은 하나면 바뀝니다.", "Kotton machines only. Each is performance -50 and efficiency -100. One is enough to make fabric.");
     let hint_nutri: TxText = |t| t.s("뉴트리프루트 기계만. 1개당 성능 -10, 효능 -10, 열매 +1.", "Nutrifruit machines only. Each is performance -10, efficiency -10 and +1 fruit.");
     let hint_fill: TxText = |t| t.s("필러위드 기계만. 1개당 효능 -25. 개수 +4는 한 번이고 씨앗은 안 돌아옵니다.", "Fillerweed machines only. Each is efficiency -25. The +4 count happens once, and no seeds come back.");
@@ -1574,8 +1989,9 @@ fn GrowPage() -> impl IntoView {
             </div>
         </header>
         <div class="product brew">
-            <GrowCropRoster chosen=chosen rows=rows />
+            <GrowCropRoster chosen=chosen rows=rows help=help />
 
+            <div style:display=move || if help.get() { "none" } else { "block" }>
             <section class="panel">
                 <h3>{move || tx.with(|t| t.s("설정", "Settings"))}</h3>
                 <p class="panel-help">{move || tx.with(|t| t.s(
@@ -1597,6 +2013,10 @@ fn GrowPage() -> impl IntoView {
                     <Field label=|t| t.s("필터", "Filter") value=filters unit=none max=20.0 hint=hint_filter />
                 </div>
             </section>
+            </div>
+            <div style:display=move || if help.get() { "block" } else { "none" }>
+                {grow_tip_page()}
+            </div>
         </div>
     }
 }
@@ -1653,7 +2073,7 @@ fn DreamPage(equip: Memo<Equip>) -> impl IntoView {
         </details>
     }.into_any();
     view! {
-        <ProductLayout title=|t| format!("① {}", t.t("dream_dust")) temp=|t| t.s("40~49°C · 50°C 금지", "40–49°C · never 50°C") out=out inputs=inputs icon="game/dream-dust.png" />
+        <ProductLayout title=|t| format!("① {}", t.t("dream_dust")) temp=|t| t.s("40~49°C · 50°C 금지", "40–49°C · never 50°C") out=out inputs=inputs icon="game/vial-dream.png" />
     }
 }
 
@@ -1684,7 +2104,7 @@ fn NightPage(equip: Memo<Equip>) -> impl IntoView {
     }.into_any();
     view! {
         <ProductLayout title=|t| format!("② {}", t.t("nightmare_dust"))
-            temp=|t| tr!(t, "40~49°C · {} 50°C부터 분해", "40–49°C · {} breaks down from 50°C", t.t("extract")) out=out inputs=inputs icon="game/nightmare-dust.png" />
+            temp=|t| tr!(t, "40~49°C · {} 50°C부터 분해", "40–49°C · {} breaks down from 50°C", t.t("extract")) out=out inputs=inputs icon="game/vial-nightmare.png" />
     }
 }
 
@@ -1720,7 +2140,7 @@ fn CafPage(equip: Memo<Equip>) -> impl IntoView {
         </details>
     }.into_any();
     view! {
-        <ProductLayout title=|t| format!("③ {}", t.t("caffeine_pill")) temp=|t| t.s("50~78°C · 합법", "50–78°C · legal") out=out inputs=inputs icon="game/caffeine.png" />
+        <ProductLayout title=|t| format!("③ {}", t.t("caffeine_pill")) temp=|t| t.s("50~78°C · 합법", "50–78°C · legal") out=out inputs=inputs icon="game/chem-caf-pill.png" />
     }
 }
 
@@ -1795,6 +2215,58 @@ fn PhantaPage(equip: Memo<Equip>) -> impl IntoView {
 }
 
 // ───────────── 도움말 ─────────────
+
+/// 제품 칸과 같은 그리드에 붙는 도움말 카드. 누르면 팁 페이지가 열린다.
+#[component]
+fn HelpCard(open: RwSignal<bool>) -> impl IntoView {
+    let tx = use_tx();
+    view! {
+        <button
+            type="button"
+            class="fish-item"
+            class:on=move || open.get()
+            role="listitem"
+            on:click=move |_| open.update(|v| *v = !*v)
+        >
+            <img class="px fish-ico" src="game/medical.png" width="88" height="50" alt="" />
+            <span class="fish-name">{move || tx.with(|t| t.s("도움말", "Help"))}</span>
+            <span class="fish-diet">{move || tx.with(|t| t.s("팁", "Tips"))}</span>
+        </button>
+    }
+}
+
+fn help_blurb(line: TxText) -> impl IntoView {
+    let tx = use_tx();
+    view! {
+        <div class="fish-detail-inner">
+            <div class="fish-pop-head">
+                <img class="px" src="game/medical.png" width="112" height="63" alt="" />
+                <div>
+                    <b>{move || tx.with(|t| t.s("도움말", "Help"))}</b>
+                    <span>{move || tx.with(|t| t.s("팁", "Tips"))}</span>
+                </div>
+            </div>
+            <p class="fish-pop-note">{move || tx.with(|t| line(t))}</p>
+        </div>
+    }
+}
+
+fn tip_page(sections: Vec<(TxText, Vec<TxText>)>) -> impl IntoView {
+    let tx = use_tx();
+    view! {
+        <div class="product help">
+            <div class="product-head"><h2>{move || tx.with(|t| t.s("도움말 · 팁", "Help · tips"))}</h2></div>
+            {sections.into_iter().map(|(title, items)| view! {
+                <section class="help-sec">
+                    <h3>{move || tx.with(|t| title(t))}</h3>
+                    <ul>
+                        {items.into_iter().map(|f| view! { <li>{move || tx.with(|t| f(t))}</li> }).collect_view()}
+                    </ul>
+                </section>
+            }).collect_view()}
+        </div>
+    }
+}
 
 /// 모듈 순서 표: (순서, 기계 키, 몇 번째, 효과(ko,en), 수익 변화(ko,en))
 const MODULE_ORDER: &[(&str, &str, &str, (&str, &str), (&str, &str))] = &[

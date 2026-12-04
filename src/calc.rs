@@ -93,7 +93,7 @@ fn note_heat(out: &mut Output, tx: &Tx, e: &Equip, recipe_c: f64) {
     match e.heat_seconds(recipe_c) {
         Some(secs) => out.results.push(line(
             tx.s("가열 시간", "Heat-up"),
-            tr!(tx, "{secs}초 · ×{rate}", "{secs}s · ×{rate}"),
+            tr!(tx, "{}초 · ×{}", "{}s · ×{}", secs, rate),
         )),
         None => out.results.push(line(
             tx.s("가열 시간", "Heat-up"),
@@ -139,6 +139,8 @@ pub struct Step {
     pub temp: Option<&'static str>,
     /// 이 단계 바로 아래에 붙는 체크. 비어 있으면 기존처럼 한 줄이다.
     pub children: Vec<Step>,
+    /// 이 단계에서 쓰는 기계·재료. 용어 키이며, 화면이 스프라이트와 이름을 붙인다.
+    pub pics: Vec<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -174,7 +176,13 @@ fn strong(label: String, value: String) -> Line {
     Line { label, value, strong: true }
 }
 fn step(title: String, detail: String, temp: Option<&'static str>) -> Step {
-    Step { title, detail, temp, children: Vec::new() }
+    Step { title, detail, temp, children: Vec::new(), pics: Vec::new() }
+}
+impl Step {
+    fn pics(mut self, keys: &[&'static str]) -> Self {
+        self.pics = keys.to_vec();
+        self
+    }
 }
 /// 0 이하 실측값은 "입력 안 함"으로 보고 추정치를 쓴다
 fn pick(measured: f64, estimate: f64) -> f64 {
@@ -228,7 +236,14 @@ fn grade_lines(out: &mut Output, tx: &Tx, purity: f64, units: u32, base: f64, un
     out.results.push(strong(tx.s("생산 개수", "Units produced"), format!("{} {}", units, unit_word)));
     out.results.push(strong(
         tx.s("예상 가치", "Estimated value"),
-        tr!(tx, "{:.0} c  (기본 {} × {:.2})", "{:.0} c  (base {} × {:.2})", out.value, base, mult),
+        tr!(
+            tx,
+            "{} c  (기본 {} × {})",
+            "{} c  (base {} × {})",
+            format!("{:.0}", out.value),
+            base,
+            format!("{:.2}", mult),
+        ),
     ));
 }
 
@@ -265,8 +280,9 @@ fn filter_step(tx: &Tx) -> Step {
         tx.s("여과", "Filter"),
         tr!(
             tx,
-            "반응이 끝난 뒤에만 거르세요. {}은 {}과 찌꺼기를 잡고, {}는 {}과 미네랄을 잡습니다.",
-            "Filter only after the reaction is done. {} catches {} and debris, and {} catches {} and minerals.",
+            "반응이 끝난 뒤에만 거르세요. {}에 부으세요. {}은 {}과 찌꺼기를 잡고, {}는 {}과 미네랄을 잡습니다.",
+            "Filter only after the reaction is done. Pour it through the {}. {} catches {} and debris, and {} catches {} and minerals.",
+            tx.t("water_pitcher"),
             tx.t("kotton"),
             tx.t("plant_matter"),
             tx.t("water_filter"),
@@ -274,6 +290,7 @@ fn filter_step(tx: &Tx) -> Step {
         ),
         None,
     )
+    .pics(&["water_pitcher", "kotton", "water_filter"])
 }
 fn evap_step(tx: &Tx) -> Step {
     step(
@@ -289,6 +306,7 @@ fn evap_step(tx: &Tx) -> Step {
         ),
         None,
     )
+    .pics(&["evaporator", "water", "lipobond"])
 }
 
 // ───────────── ① Dream Dust ─────────────
@@ -460,6 +478,7 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
             ),
             None,
         )
+        .pics(&["dream_mush"])
     } else {
         step(
             tx.t("alcohol"),
@@ -471,6 +490,7 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
             ),
             None,
         )
+        .pics(&["dream_mush"])
     };
 
     o.steps = vec![
@@ -494,11 +514,12 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
                 };
                 format!(
                     "{holds}Put {} ({}) in the {} and blend. You get about {} of {}. Check the {} and the {} with the {}.",
-                    cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), live(ml(mush)), m, m, tx.t("protein"), tx.t("scanner")
+                    cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), live(ml(mush)), m, m, tx.t("protein"),                     tx.t("scanner")
                 )
             },
             None,
-        ),
+        )
+        .pics(&["blender", "dream_cap", "dream_mush", "scanner"]),
         alc_step,
         step(
             tx.s("가열 · 추출", "Heat · extract"),
@@ -509,7 +530,8 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("heating_plate"), m, m, tx.t("plant_matter"), ex
             ),
             Some("40~49°C"),
-        ),
+        )
+        .pics(&["heating_plate", "dream_mush", "dream_extract"]),
         step(
             tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
             tr!(
@@ -519,7 +541,8 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
                 acid_or_base(tx), live(ml(prot))
             ),
             None,
-        ),
+        )
+        .pics(&["acid", "base", "scanner"]),
         filter_step(tx),
         evap_step(tx),
         step(
@@ -531,7 +554,8 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("chem_finisher"), tx.t("dream_dust"), ex, live(ml(extract)), tx.t("vial"), live(n)
             ),
             None,
-        ),
+        )
+        .pics(&["chem_finisher", "dream_extract", "dream_dust", "vial"]),
     ];
     finisher_warning(&mut o, tx, e);
     evap_warning(&mut o, tx, alc + prot);
@@ -602,7 +626,8 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
                 if tx.ko() { live(ml(micro)) } else { tx.t("microbes") }
             ),
             None,
-        ),
+        )
+        .pics(&["blender", "nightmare_cap", "nightmare_mush"]),
         step(
             tx.t("alcohol"),
             tr!(
@@ -612,7 +637,8 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("alcohol"), live(ml(alc)), m
             ),
             None,
-        ),
+        )
+        .pics(&["nightmare_mush"]),
         step(
             tx.s("가열 · 추출", "Heat · extract"),
             tr!(
@@ -622,7 +648,8 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("extract"), tx.t("dream_dust")
             ),
             Some("40~49°C"),
-        ),
+        )
+        .pics(&["heating_plate", "extract", "nightmare_mush"]),
         step(
             tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
             tr!(
@@ -632,19 +659,21 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
                 acid_or_base(tx), live(ml(prot))
             ),
             None,
-        ),
+        )
+        .pics(&["acid", "base", "scanner"]),
         step(
             tx.s("여과", "Filter"),
             tr!(
                 tx,
-                "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요. {}이 약 {} 빠집니다.",
-                "After the reaction, strain with {}, then {}. About {} of {} is removed.",
-                tx.t("kotton"), tx.t("water_filter"),
+                "반응이 끝난 뒤에 {}에 {}을 넣고 거른 다음, {}로 거르세요. {}이 약 {} 빠집니다.",
+                "After the reaction, strain through the {} with {}, then {}. About {} of {} is removed.",
+                tx.t("water_pitcher"), tx.t("kotton"), tx.t("water_filter"),
                 if tx.ko() { tx.t("microbes") } else { live(ml(micro)) },
                 if tx.ko() { live(ml(micro)) } else { tx.t("microbes") }
             ),
             None,
-        ),
+        )
+        .pics(&["water_pitcher", "kotton", "water_filter"]),
         evap_step(tx),
         step(
             tx.s("포장", "Package"),
@@ -655,7 +684,8 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("chem_finisher"), tx.t("nightmare_dust"), tx.t("extract"), live(ml(extract)), tx.t("vial"), live(n)
             ),
             None,
-        ),
+        )
+        .pics(&["chem_finisher", "extract", "nightmare_dust", "vial"]),
     ];
     if e.purity() + 1e-9 >= 0.0625 {
         o.warnings.push(tr!(
@@ -771,7 +801,8 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("fat"), live(ml(fat)), tx.t("protein"), live(ml(prot))
             ),
             None,
-        ),
+        )
+        .pics(&["blender", "coffee_bean", "coffee_mush", "caffeine"]),
         step(
             tr!(tx, "{} (가열 전)", "{} (before heating)", tx.t("lipobond")),
             tr!(
@@ -781,7 +812,8 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("lipobond"), live(ml(lipo)), tx.t("fat"), tx.t("evaporator")
             ),
             None,
-        ),
+        )
+        .pics(&["lipobond"]),
         step(
             tx.t("alcohol"),
             tr!(
@@ -791,7 +823,8 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("alcohol"), live(ml(alc)), m, tx.t("water"), m
             ),
             None,
-        ),
+        )
+        .pics(&["water", "coffee_mush"]),
         step(
             tx.s("가열 · 추출", "Heat · extract"),
             tr!(
@@ -801,7 +834,8 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("alcohol"), m
             ),
             Some("50~78°C"),
-        ),
+        )
+        .pics(&["heating_plate", "coffee_mush"]),
         step(
             tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
             tr!(
@@ -811,17 +845,19 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
                 acid_or_base(tx), live(ml(prot))
             ),
             None,
-        ),
+        )
+        .pics(&["acid", "base", "scanner"]),
         step(
             tx.s("여과", "Filter"),
             tr!(
                 tx,
-                "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요.",
-                "After the reaction, strain with {}, then {}.",
-                tx.t("kotton"), tx.t("water_filter")
+                "반응이 끝난 뒤에 {}에 {}을 넣고 거른 다음, {}로 거르세요.",
+                "After the reaction, strain through the {} with {}, then {}.",
+                tx.t("water_pitcher"), tx.t("kotton"), tx.t("water_filter")
             ),
             None,
-        ),
+        )
+        .pics(&["water_pitcher", "kotton", "water_filter"]),
         evap_step(tx),
         step(
             tx.s("포장", "Package"),
@@ -832,7 +868,8 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("chem_finisher"), tx.t("caffeine_pill"), tx.t("caffeine"), live(ml(caf)), live(n)
             ),
             None,
-        ),
+        )
+        .pics(&["chem_finisher", "caffeine", "caffeine_pill"]),
     ];
     finisher_warning(&mut o, tx, e);
     evap_warning(&mut o, tx, alc + prot + lipo);
@@ -896,6 +933,7 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("dream_cap"),
             ),
             temp: None,
+            pics: vec!["blender", "heating_plate", "dream_cap", "dream_extract"],
             children: vec![
                 step(
                     tx.s("갈기", "Blend"),
@@ -910,7 +948,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                         live(ml(mush)),
                     ),
                     None,
-                ),
+                )
+                .pics(&["blender", "dream_cap", "dream_mush"]),
                 step(
                     tx.t("alcohol"),
                     tr!(
@@ -923,7 +962,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                         tx.t("alcohol"),
                     ),
                     None,
-                ),
+                )
+                .pics(&["dream_mush"]),
                 step(
                     tx.s("가열", "Heat"),
                     tr!(
@@ -938,7 +978,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                         ex.clone(),
                     ),
                     Some("40~49°C"),
-                ),
+                )
+                .pics(&["heating_plate", "dream_mush", "dream_extract"]),
                 step(
                     tx.s("단백질 맞추기", "Neutralize protein"),
                     tr!(
@@ -949,20 +990,23 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                         live(ml(prot)),
                     ),
                     None,
-                ),
+                )
+                .pics(&["acid", "base", "scanner"]),
                 step(
                     tx.s("거르기", "Strain"),
                     tr!(
                         tx,
-                        "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요. 그러면 {}이 약 {} 나옵니다.",
-                        "After the reaction finishes, strain with {}, then {}. You get {} of about {}.",
+                        "반응이 끝난 뒤에 {}에 {}을 넣고 거른 다음, {}로 거르세요. 그러면 {}이 약 {} 나옵니다.",
+                        "After the reaction finishes, strain through the {} with {}, then {}. You get {} of about {}.",
+                        tx.t("water_pitcher"),
                         tx.t("kotton"),
                         tx.t("water_filter"),
                         ex.clone(),
                         live(ml(extract)),
                     ),
                     None,
-                ),
+                )
+                .pics(&["water_pitcher", "kotton", "water_filter", "dream_extract"]),
             ],
         });
     }
@@ -976,7 +1020,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("evaporator"), tx.t("alcohol")
             ),
             None,
-        ),
+        )
+        .pics(&["evaporator"]),
         step(
             tx.t("reducing"),
             tr!(
@@ -986,7 +1031,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("reducing"), live(ml(red)), tx.t("extract")
             ),
             None,
-        ),
+        )
+        .pics(&["reducing", "dream_extract"]),
         step(
             tx.t("lipobond"),
             tr!(
@@ -996,7 +1042,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("lipobond"), live(ml(lipo_min)), tx.t("extract")
             ),
             None,
-        ),
+        )
+        .pics(&["lipobond", "dream_extract"]),
         step(
             tx.s("가열 · 반응", "Heat · react"),
             tr!(
@@ -1006,7 +1053,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("lipobond")
             ),
             Some("50~55°C"),
-        ),
+        )
+        .pics(&["heating_plate", "lipobond"]),
         step(
             tx.s("잔여 확인", "Check leftovers"),
             tr!(
@@ -1016,17 +1064,19 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("reducing"), tx.t("extract")
             ),
             None,
-        ),
+        )
+        .pics(&["scanner", "reducing", "dream_extract"]),
         step(
             tx.s("여과", "Filter"),
             tr!(
                 tx,
-                "{}으로 찌꺼기를 거르세요. {} 1 mL마다 찌꺼기 0.4 mL와 {} 0.6 mL가 나옵니다.",
-                "Filter the debris with {}. Each 1 mL of {} becomes 0.4 mL of debris and 0.6 mL of {}.",
-                tx.t("kotton"), tx.t("extract"), tx.t("nomore")
+                "{}에 {}을 넣고 찌꺼기를 거르세요. {} 1 mL마다 찌꺼기 0.4 mL와 {} 0.6 mL가 나옵니다.",
+                "Pour it through the {} and filter the debris with {}. Each 1 mL of {} becomes 0.4 mL of debris and 0.6 mL of {}.",
+                tx.t("water_pitcher"), tx.t("kotton"), tx.t("extract"), tx.t("nomore")
             ),
             None,
-        ),
+        )
+        .pics(&["water_pitcher", "kotton", "nomore"]),
         step(
             tx.s("증발", "Evaporate"),
             tr!(
@@ -1036,7 +1086,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("evaporator"), tx.t("lipobond"), tx.t("alcohol")
             ),
             None,
-        ),
+        )
+        .pics(&["evaporator", "lipobond"]),
         step(
             tx.s("포장", "Package"),
             tr!(
@@ -1046,7 +1097,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("chem_finisher"), tx.t("nomore_injector"), tx.t("nomore"), live(ml(nom)), live(n)
             ),
             None,
-        ),
+        )
+        .pics(&["chem_finisher", "nomore", "nomore_injector"]),
     ]);
     o.steps = steps;
     finisher_warning(&mut o, tx, e);
@@ -1155,7 +1207,8 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("stabilizer")
             ),
             None,
-        ),
+        )
+        .pics(&["restricted_pack", "nmethylol"]),
         step(
             tr!(tx, "{} 제거", "Remove {}", tx.t("stabilizer")),
             tr!(
@@ -1165,7 +1218,8 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("acid"), live(ml(acid)), tx.t("stabilizer"), nm
             ),
             None,
-        ),
+        )
+        .pics(&["acid", "nmethylol"]),
         step(
             tx.s("남은 산 지우기", "Clear leftover acid"),
             tr!(
@@ -1175,7 +1229,8 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("acid"), tx.t("base"), tx.t("base"), tx.t("acid"), tx.t("kotton")
             ),
             None,
-        ),
+        )
+        .pics(&["acid", "base", "kotton"]),
         step(
             tx.t("reducing"),
             tr!(
@@ -1185,7 +1240,8 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("reducing"), live(ml(red)), nm
             ),
             None,
-        ),
+        )
+        .pics(&["reducing", "nmethylol"]),
         step(
             tx.s("가열 · 반응", "Heat · react"),
             tr!(
@@ -1195,19 +1251,23 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("heating_plate")
             ),
             Some("120~129°C"),
-        ),
+        )
+        .pics(&["heating_plate", "nmethylol"]),
         step(
             tx.s("여과", "Filter"),
-            tr!(tx, "{}으로 {}를 거르세요.", "Remove the {} with the {}.",
+            tr!(tx, "{}에 {}을 넣고 {}를 거르세요.", "Pour it through the {} and remove the {} with the {}.",
+                tx.t("water_pitcher"),
                 if tx.ko() { tx.t("kotton") } else { tx.t("debris") },
                 if tx.ko() { tx.t("debris") } else { tx.t("kotton") }),
             None,
-        ),
+        )
+        .pics(&["water_pitcher", "kotton"]),
         step(
             tx.s("증발", "Evaporate"),
             tr!(tx, "{}에 넣고 하룻밤 말리세요.", "Dry it in the {} overnight.", tx.t("evaporator")),
             None,
-        ),
+        )
+        .pics(&["evaporator"]),
         step(
             tx.s("포장", "Package"),
             tr!(
@@ -1220,7 +1280,8 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 live(if tx.ko() { n_diluted_step.to_string() } else { format!("{:.0}%", p * 100.0) })
             ),
             None,
-        ),
+        )
+        .pics(&["chem_finisher", "phanta", "phanta_pill"]),
     ];
     if e.heating < 1 {
         o.warnings.push(tr!(
