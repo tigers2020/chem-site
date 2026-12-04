@@ -204,8 +204,8 @@ fn App() -> impl IntoView {
                             <span class="home-text">
                                 <span class="home-title">{move || tx.with(|t| t.s("화학 계산기", "Chemistry calculator"))}</span>
                                 <span class="home-copy">{move || tx.with(|t| t.s(
-                                    "드림 더스트부터 판타까지. 넣을 양과 지금 할 일.",
-                                    "Dream Dust through Phanta. Amounts and what to do now.",
+                                    "제품 아이콘·공정 요약과 넣을 양 계산.",
+                                    "Product icons, process notes, and amount calculator.",
                                 ))}</span>
                             </span>
                             <span class="home-thumbs" aria-hidden="true">
@@ -220,8 +220,8 @@ fn App() -> impl IntoView {
                             <span class="home-text">
                                 <span class="home-title">{move || tx.with(|t| t.s("양조", "Brewing"))}</span>
                                 <span class="home-copy">{move || tx.with(|t| t.s(
-                                    "베리, 물, 숙성으로 효모별 등급과 예상 이익.",
-                                    "Grade and expected profit by yeast from berries, water and aging.",
+                                    "효모 아이콘·상세와 등급·이익 계산.",
+                                    "Yeast icons with details, plus grade and profit calc.",
                                 ))}</span>
                             </span>
                             <img class="px home-side" src="game/yeast.png" width="32" height="32" alt="" />
@@ -231,8 +231,8 @@ fn App() -> impl IntoView {
                             <span class="home-text">
                                 <span class="home-title">{move || tx.with(|t| t.s("수경 재배", "Hydroponics"))}</span>
                                 <span class="home-copy">{move || tx.with(|t| t.s(
-                                    "기계 값으로 작물별 밤, 수확, 예상 이익.",
-                                    "Nights, harvest and expected profit by crop from the machine.",
+                                    "작물 아이콘·모듈 요령과 수확·이익 계산.",
+                                    "Crop icons, module tips, harvest and profit calc.",
                                 ))}</span>
                             </span>
                             <img class="px home-side" src="game/dream-cap.png" width="28" height="36" alt="" />
@@ -293,6 +293,8 @@ fn App() -> impl IntoView {
                 <img class="px title-scan" src="game/chem-scan.png" width="72" height="120" alt="" />
             </div>
         </header>
+
+        <ChemRoster tab=tab seen=seen />
 
         <nav class="tabs">
             {tab_items.into_iter().enumerate().map(|(i, (f, icon))| view! {
@@ -806,6 +808,387 @@ fn brew_note(t: &Tx, o: &BrewOut, is_best: bool) -> String {
     }
 }
 
+const CHEM_CARDS: &[(&str, TxText, TxText, TxText)] = &[
+    (
+        "game/dream-dust.png",
+        |t| t.t("dream_dust"),
+        |t| t.s("드림 캡 → 바이알", "Dream Cap → vials"),
+        |t| t.s(
+            "캡을 블렌더에 갈아 머시를 만들고, 증발·피니셔로 추출한 뒤 바이알에 담습니다. 장비 모듈이 손실·최대 순도를 바꿉니다.",
+            "Blend caps into mush, evaporate/finish the extract, then vial it. Machine modules change loss and max purity.",
+        ),
+    ),
+    (
+        "game/nightmare-dust.png",
+        |t| t.t("nightmare_dust"),
+        |t| t.s("드림 추출물 분기", "From dream extract"),
+        |t| t.s(
+            "드림 라인 추출물을 악몽 쪽으로 넘깁니다. 순도 계산은 드림과 같은 장비 규칙을 씁니다.",
+            "Branch dream-line extract into Nightmare. Purity uses the same equipment rules as Dream.",
+        ),
+    ),
+    (
+        "game/caffeine.png",
+        |t| t.t("caffeine_pill"),
+        |t| t.s("커피콩 → 알약", "Coffee beans → pills"),
+        |t| t.s(
+            "커피콩을 갈아 추출·정제해 카페인 알약으로 만듭니다. 수경 커피 수확과 맞물립니다.",
+            "Grind coffee beans, extract and finish into caffeine pills. Ties into hydro coffee harvests.",
+        ),
+    ),
+    (
+        "game/nomore.png",
+        |t| t.t("nomore_injector"),
+        |t| t.s("해독 주사기", "Detox injector"),
+        |t| t.s(
+            "노모어(날록손) 주사기 공정입니다. 블렌더·피니셔 모듈과 실측 mL를 맞춰 넣으세요.",
+            "NoMore (naloxone) injector process. Match blender/finisher modules and measured mL.",
+        ),
+    ),
+    (
+        "game/phanta.png",
+        |t| t.t("phanta_pill"),
+        |t| t.s("희석 알약 (독성 주의)", "Diluted pills (toxicity)"),
+        |t| t.s(
+            "고순도는 독·치사 구간에 들어갑니다. 시중 등급은 보통 60%대 희석. 희석액·알약 수는 추정치입니다.",
+            "High purity hits toxic/lethal bands. Street grade is usually diluted into the 60s. Diluent and pill counts are estimates.",
+        ),
+    ),
+];
+
+#[component]
+fn ChemRoster(tab: RwSignal<usize>, seen: [RwSignal<bool>; 6]) -> impl IntoView {
+    let tx = use_tx();
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("제품 · 올려서 상세", "Products · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘을 고르면 아래 탭으로 이동하고, 공정 요약이 나옵니다.",
+                "Pick an icon to open that tab — a short process summary sits below.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {CHEM_CARDS.iter().enumerate().map(|(i, (icon, name, tag, _))| {
+                    let icon = *icon;
+                    let name = *name;
+                    let tag = *tag;
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || tab.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| {
+                                seen[i].set(true);
+                                tab.set(i);
+                            }
+                            on:focus=move |_| {
+                                seen[i].set(true);
+                                tab.set(i);
+                            }
+                            on:click=move |_| {
+                                seen[i].set(true);
+                                tab.set(i);
+                            }
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| tag(t))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = tab.get().min(CHEM_CARDS.len().saturating_sub(1));
+                    if i >= CHEM_CARDS.len() {
+                        return view! { <div></div> }.into_any();
+                    }
+                    let (icon, name, tag, notes) = CHEM_CARDS[i];
+                    view! {
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| name(t))}</b>
+                                    <span>{move || tx.with(|t| tag(t))}</span>
+                                </div>
+                            </div>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("장비", "Gear"))}</span>
+                                <div class="fish-feed-row">
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/chem-blender.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.t("blender"))}</span>
+                                    </span>
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/chem-evaporator.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.t("evaporator"))}</span>
+                                    </span>
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/chem-finisher-ico.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.t("chem_finisher"))}</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                        </div>
+                    }.into_any()
+                }}
+            </div>
+        </section>
+    }
+}
+
+const BREW_YEAST_META: &[(&str, TxText, TxText)] = &[
+    (
+        "game/brew-yeast-none.png",
+        |t| t.s("야생 발효 · 힘 1", "Wild ferment · power 1"),
+        |t| t.s(
+            "효모 비용 0. 시작이 가장 까다롭고 점수가 낮게 나오기 쉽습니다. 베리·물 등급을 더 신경 쓰세요.",
+            "Yeast cost 0. Hardest to start and usually low score — berry and water grades matter more.",
+        ),
+    ),
+    (
+        "game/brew-yeast-normal.png",
+        |t| t.s("10 cr · 힘 2", "10 cr · power 2"),
+        |t| t.s(
+            "기본 효모. 병·물·베리를 맞춘 뒤 하룻밤 발효합니다. 숙성은 선반 또는 에이지웰.",
+            "Standard yeast. After berries, water and bottle fill, ferment overnight. Age on a shelf or AgeWell.",
+        ),
+    ),
+    (
+        "game/brew-yeast-super.png",
+        |t| t.s("20 cr · 힘 4", "20 cr · power 4"),
+        |t| t.s(
+            "발효 힘이 가장 큽니다. 재료비가 올라도 등급·하룻밤 이익이 자주 이깁니다.",
+            "Highest ferment power. Extra yeast cost often pays off in grade and profit per night.",
+        ),
+    ),
+    (
+        "game/brew-yeast-reactor.png",
+        |t| t.s("바이오리액터 · 힘 2", "Bioreactor · power 2"),
+        |t| t.s(
+            "효모 비용 0(리액터 사용). 일반 효모와 같은 힘이지만 기계 슬롯을 씁니다.",
+            "Yeast cost 0 while using the reactor. Same power as normal yeast, but it occupies the machine.",
+        ),
+    ),
+    (
+        "game/brew-yeast-synth.png",
+        |t| t.s("합성 → 글룸베리", "Synthetic → Gloomberry"),
+        |t| t.s(
+            "항상 Gloomberry Wine으로 고정됩니다. 위키에 가격이 없어 단가는 직접 넣으세요.",
+            "Always locks to Gloomberry Wine. The wiki lists no price — set the synthetic cost yourself.",
+        ),
+    ),
+];
+
+#[component]
+fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) -> impl IntoView {
+    let tx = use_tx();
+    let active = Signal::derive(move || chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r))));
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("효모 · 올려서 상세", "Yeast · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘을 고르면 위 계산 보드가 그 효모로 바뀌고, 아래에 가격·힘·주의가 나옵니다.",
+                "Pick an icon to drive the board above — price, power and notes sit in the panel below.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {(0..5).map(|i| {
+                    let (icon, tag, _) = BREW_YEAST_META[i];
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || active.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| chosen.set(Some(i))
+                            on:focus=move |_| chosen.set(Some(i))
+                            on:click=move |_| chosen.set(Some(i))
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| yeast_name(t, i))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| tag(t))}</span>
+                            <span class="fish-diet">{move || rows.with(|r| brew_money(&r[i], r[i].profit))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = active.get().min(4);
+                    let (icon, tag, notes) = BREW_YEAST_META[i];
+                    view! {
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| yeast_name(t, i))}</b>
+                                    <span>{move || tx.with(|t| tag(t))}</span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-line">{move || tx.with(|t| {
+                                let g = rows.with(|r| wine_grade_name(t, &r[i]));
+                                let p = rows.with(|r| brew_money(&r[i], r[i].profit));
+                                t.s(&format!("지금 입력 기준 등급 {g} · 예상 이익 {p}"), &format!("With current inputs: grade {g} · expected profit {p}"))
+                            })}</p>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("관련", "Related"))}</span>
+                                <div class="fish-feed-row">
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/brew-berry.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.t("wine_berry"))}</span>
+                                    </span>
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/brew-agewell.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.t("agewell"))}</span>
+                                    </span>
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/alcohol.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.s("와인", "Wine"))}</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                        </div>
+                    }
+                }}
+            </div>
+        </section>
+    }
+}
+
+const GROW_CROP_META: &[(&str, TxText, TxText)] = &[
+    (
+        "game/grow-dream.png",
+        |t| t.s("드림 / 밀 / 악몽 모듈", "Dream / Meal / Nightmare mods"),
+        |t| t.s(
+            "기본 드림 캡. 중화 모듈이면 밀 캡, 악몽 모듈이면 악몽 캡(성능·효능 패널티).",
+            "Base Dream Cap. Neutralizer → Meal Cap; Nightmare module → Nightmare Cap (perf/eff penalties).",
+        ),
+    ),
+    (
+        "game/grow-coffee.png",
+        |t| t.s("카페인 원료", "Caffeine feedstock"),
+        |t| t.s(
+            "커피콩 수확. 화학 카페인 알약 라인으로 넘기기 좋습니다.",
+            "Coffee bean harvest. Feeds the chemistry caffeine-pill line cleanly.",
+        ),
+    ),
+    (
+        "game/grow-kotton.png",
+        |t| t.s("섬유 · 직조 모듈", "Fiber · loom module"),
+        |t| t.s(
+            "기본은 코튼 섬유. 오토룸이 있으면 천으로 바뀌고 성능 −50, 효능 −100.",
+            "Base Kotton fiber. Auto loom turns it into fabric (−50 perf, −100 eff).",
+        ),
+    ),
+    (
+        "game/grow-bloom.png",
+        |t| t.s("양조용 베리 나무", "Brewing berry bush"),
+        |t| t.s(
+            "블룸베리. 첫 수확에 씨앗 40 cr가 들어가고, 이후 이익은 나무가 남은 뒤 기준입니다.",
+            "BloomBerry. First harvest includes the 40 cr seed; later profit assumes the bush stays.",
+        ),
+    ),
+    (
+        "game/grow-nutri.png",
+        |t| t.s("열매 +1 모듈", "+1 fruit module"),
+        |t| t.s(
+            "뉴트리프루트. 전용 모듈은 성능/효능 −10에 열매 +1(건강이 낮아도 개수 유지).",
+            "Nutrifruit. Its module is −10 perf/eff and +1 fruit (count keeps even at low health).",
+        ),
+    ),
+    (
+        "game/grow-filler.png",
+        |t| t.s("작음/보통 · 씨앗 없음", "Small/normal · no seeds"),
+        |t| t.s(
+            "필러위드. 생산 모듈은 효능 −25, 개수 +4 한 번, 씨앗은 돌아오지 않습니다.",
+            "Fillerweed. Production module: −25 eff, +4 once, and no seeds return.",
+        ),
+    ),
+    (
+        "game/grow-reed.png",
+        |t| t.s("필터 모듈", "Filter module"),
+        |t| t.s(
+            "하이드로리드. 필터 모듈 수만큼 필터가 나오고 효능 −15.",
+            "Hydroreed. Filter module count becomes filters, with −15 efficiency.",
+        ),
+    ),
+];
+
+#[component]
+fn GrowCropRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<GrowOut>>) -> impl IntoView {
+    let tx = use_tx();
+    let active = Signal::derive(move || chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r))));
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("작물 · 올려서 상세", "Crops · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘을 고르면 위 보드가 그 작물로 바뀌고, 아래에 모듈·수확 요령이 나옵니다.",
+                "Pick an icon to drive the board above — module and harvest notes sit below.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {(0..7).map(|i| {
+                    let (icon, tag, _) = GROW_CROP_META[i];
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || active.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| chosen.set(Some(i))
+                            on:focus=move |_| chosen.set(Some(i))
+                            on:click=move |_| chosen.set(Some(i))
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| crop_name(t, i))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| tag(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| rows.with(|r| grow_profit(t, &r[i])))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = active.get().min(6);
+                    let (icon, tag, notes) = GROW_CROP_META[i];
+                    view! {
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| crop_name(t, i))}</b>
+                                    <span>{move || tx.with(|t| tag(t))}</span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-line">{move || tx.with(|t| {
+                                let h = rows.with(|r| grow_harvest(t, &r[i]));
+                                let p = rows.with(|r| grow_profit(t, &r[i]));
+                                t.s(&format!("지금 입력 기준 수확 {h} · 예상 이익 {p}"), &format!("With current inputs: harvest {h} · expected profit {p}"))
+                            })}</p>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("기계", "Machine"))}</span>
+                                <div class="fish-feed-row">
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/hydroponic.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.s("수경 시스템", "Hydroponic system"))}</span>
+                                    </span>
+                                    <span class="fish-feed">
+                                        <img class="px" src="game/grow-dream.png" width="36" height="28" alt="" />
+                                        <span>{move || tx.with(|t| t.s("전용 모듈", "Specialist modules"))}</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                        </div>
+                    }
+                }}
+            </div>
+        </section>
+    }
+}
+
 #[component]
 fn BrewPage() -> impl IntoView {
     let tx = use_tx();
@@ -945,20 +1328,7 @@ fn BrewPage() -> impl IntoView {
                 </dl>
             </section>
 
-            <section class="panel">
-                <h3>{move || tx.with(|t| t.s("효모", "Yeast"))}</h3>
-                <div class="segment" role="list">
-                    {(0..5).map(|i| view! {
-                        <button type="button" class="seg" class:on=move || {
-                            chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r))) == i
-                        } on:click=move |_| chosen.set(Some(i))>
-                            <span class="seg-name">{move || tx.with(|t| yeast_name(t, i))}</span>
-                            <span class="seg-meta">{move || tx.with(|t| rows.with(|r| wine_grade_name(t, &r[i])))}</span>
-                            <span class="seg-val">{move || rows.with(|r| brew_money(&r[i], r[i].profit))}</span>
-                        </button>
-                    }).collect_view()}
-                </div>
-            </section>
+            <BrewYeastRoster chosen=chosen rows=rows />
 
             <section class="panel">
                 <h3>{move || tx.with(|t| t.s("재료", "Batch"))}</h3>
@@ -1356,19 +1726,7 @@ fn GrowPage() -> impl IntoView {
                 </dl>
             </section>
 
-            <section class="panel">
-                <h3>{move || tx.with(|t| t.s("작물", "Crop"))}</h3>
-                <div class="segment" role="list">
-                    {(0..7).map(|i| view! {
-                        <button type="button" class="seg" class:on=move || {
-                            chosen.get().unwrap_or_else(|| rows.with(|r| best_grow(r))) == i
-                        } on:click=move |_| chosen.set(Some(i))>
-                            <span class="seg-name">{move || tx.with(|t| crop_name(t, i))}</span>
-                            <span class="seg-val">{move || tx.with(|t| rows.with(|r| grow_profit(t, &r[i])))}</span>
-                        </button>
-                    }).collect_view()}
-                </div>
-            </section>
+            <GrowCropRoster chosen=chosen rows=rows />
 
             <section class="panel">
                 <h3>{move || tx.with(|t| t.s("기계", "Machine"))}</h3>
