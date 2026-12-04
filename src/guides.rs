@@ -5,6 +5,163 @@
 use crate::{use_tx, TxText};
 use leptos::prelude::*;
 
+struct FeedIcon {
+    src: &'static str,
+    label: TxText,
+}
+
+struct FishCard {
+    icon: &'static str,
+    name: TxText,
+    diet: TxText,
+    feeds: &'static [FeedIcon],
+    adult: TxText,
+    notes: TxText,
+}
+
+const FEED_MEAT: FeedIcon = FeedIcon {
+    src: "game/feed-meat.png",
+    label: |t| t.s("고기(디스펜서)", "Meat (dispenser)"),
+};
+const FEED_OTHER: FeedIcon = FeedIcon {
+    src: "game/feed-other.png",
+    label: |t| t.s("일반 먹이", "Other food"),
+};
+const FEED_PELLET: FeedIcon = FeedIcon {
+    src: "game/feed-gutterflow.png",
+    label: |t| t.s("Gutterflow Pellet", "Gutterflow Pellet"),
+};
+const FEED_INDUSTRIAL: FeedIcon = FeedIcon {
+    src: "game/feed-industrial.png",
+    label: |t| t.s("Industrial Fish Feed", "Industrial Fish Feed"),
+};
+
+const FISH_CARDS: &[FishCard] = &[
+    FishCard {
+        icon: "game/fish-tilapia.png",
+        name: |t| t.s("틸라피아", "Tilapia"),
+        diet: |t| t.s("잡식", "Omnivore"),
+        feeds: &[FEED_MEAT, FEED_OTHER, FEED_PELLET, FEED_INDUSTRIAL],
+        adult: |t| t.s("성어 450 g (8일) · 노령 600 g (13일) · 노환 27일", "Adult 450 g (day 8) · elder 600 g (day 13) · old age day 27"),
+        notes: |t| t.s(
+            "번식함. 고기 비중↑면 성장 +25%. Industrial Feed만 쓰면 최대 −25%. 펠릿이 식단의 25%를 넘으면 고기가 Trash Grade.",
+            "Breeds. Meat speeds growth +25%. Industrial Feed alone can slow up to −25%. Pellets over 25% of the diet taint meat to Trash Grade.",
+        ),
+    },
+    FishCard {
+        icon: "game/fish-gutter.png",
+        name: |t| t.s("거터 틸라피아", "Gutter Tilapia"),
+        diet: |t| t.s("잡식", "Omnivore"),
+        feeds: &[FEED_MEAT, FEED_OTHER, FEED_PELLET, FEED_INDUSTRIAL],
+        adult: |t| t.s("성어 450 g (10일) · 노령 600 g (16일) · 노환 33일", "Adult 450 g (day 10) · elder 600 g (day 16) · old age day 33"),
+        notes: |t| t.s(
+            "폐기물 면역. 중금속·화학·물리 오염을 물에서 뺌. 펠릿 페널티 없음. 같은 먹이 대비 고기 효율은 낮음.",
+            "Ignores waste. Removes heavy metal, chemical and physical contaminants. No pellet penalty. Less meat per feed.",
+        ),
+    },
+    FishCard {
+        icon: "game/fish-graft.png",
+        name: |t| t.s("그래프트 틸라피아", "Graft Tilapia"),
+        diet: |t| t.s("잡식", "Omnivore"),
+        feeds: &[FEED_MEAT, FEED_OTHER, FEED_PELLET, FEED_INDUSTRIAL],
+        adult: |t| t.s("성어 450 g (8일) · 노령 600 g (13일) · 노환 27일", "Adult 450 g (day 8) · elder 600 g (day 13) · old age day 27"),
+        notes: |t| t.s(
+            "깨끗한 물 필요(폐기물에 2배 민감). 피부 → Tilapia Skin Graft(의료), 알도 의료 태그.",
+            "Needs clean water (twice as sensitive to waste). Skin → Tilapia Skin Graft (medical); roe is medical too.",
+        ),
+    },
+    FishCard {
+        icon: "game/fish-eel.png",
+        name: |t| t.s("뱀장어", "Eel"),
+        diet: |t| t.s("육식", "Carnivore"),
+        feeds: &[FEED_MEAT],
+        adult: |t| t.s("성어 1,400 g (10일) · 노령 2,400 g (18일) · 노환 36일", "Adult 1,400 g (day 10) · elder 2,400 g (day 18) · old age day 36"),
+        notes: |t| t.s(
+            "번식 안 함. 고급 필렛. 자기 무게의 20% 이하 생물을 잡아먹으니 틸라피아와 섞지 마세요.",
+            "Does not breed. Luxury fillets. Eats live fish ≤20% of its weight — keep separate from young tilapia.",
+        ),
+    },
+    FishCard {
+        icon: "game/fish-electric.png",
+        name: |t| t.s("전기뱀장어", "Electric Eel"),
+        diet: |t| t.s("육식", "Carnivore"),
+        feeds: &[FEED_MEAT],
+        adult: |t| t.s("성어 1,400 g (10일) · 노령 2,400 g (18일) · 노환 36일", "Adult 1,400 g (day 10) · elder 2,400 g (day 18) · old age day 36"),
+        notes: |t| t.s(
+            "육식. 매일 밤 자기 RAS 배터리와 인접 배터리를 충전합니다.",
+            "Carnivore. Charges its RAS battery and adjacent batteries each night.",
+        ),
+    },
+    FishCard {
+        icon: "game/fish-sturgeon.png",
+        name: |t| t.s("철갑상어", "Sturgeon"),
+        diet: |t| t.s("육식", "Carnivore"),
+        feeds: &[FEED_MEAT],
+        adult: |t| t.s("성어 3,500 g (18일) · 노령 5,000 g (34일) · 노환 80일", "Adult 3,500 g (day 18) · elder 5,000 g (day 34) · old age day 80"),
+        notes: |t| t.s(
+            "항상 암컷. 캐비아/철갑상어 알. 수술 도구로 산 상태에서 알을 뜰 수 있음.",
+            "Always female. Caviar / sturgeon roe. Surgery tools can take eggs from a living fish.",
+        ),
+    },
+];
+
+#[component]
+fn FishRoster() -> impl IntoView {
+    let tx = use_tx();
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("물고기 · 호버로 상세", "Fish · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘에 마우스를 올리거나 키보드로 포커스하면 먹이·성장·주의사항이 나옵니다.",
+                "Hover or focus an icon to see diet, growth and notes.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {FISH_CARDS.iter().map(|fish| {
+                    let icon = fish.icon;
+                    let name = fish.name;
+                    let diet = fish.diet;
+                    let adult = fish.adult;
+                    let notes = fish.notes;
+                    let feeds = fish.feeds;
+                    view! {
+                        <div class="fish-item" role="listitem" tabindex="0">
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| diet(t))}</span>
+                            <div class="fish-pop" role="tooltip">
+                                <div class="fish-pop-head">
+                                    <img class="px" src=icon width="96" height="54" alt="" />
+                                    <div>
+                                        <b>{move || tx.with(|t| name(t))}</b>
+                                        <span>{move || tx.with(|t| diet(t))}</span>
+                                    </div>
+                                </div>
+                                <p class="fish-pop-line">{move || tx.with(|t| adult(t))}</p>
+                                <div class="fish-feeds">
+                                    <span class="fish-feeds-lab">{move || tx.with(|t| t.s("먹이", "Feed"))}</span>
+                                    <div class="fish-feed-row">
+                                        {feeds.iter().map(|f| {
+                                            let src = f.src;
+                                            let label = f.label;
+                                            view! {
+                                                <span class="fish-feed">
+                                                    <img class="px" src=src width="36" height="28" alt="" />
+                                                    <span>{move || tx.with(|t| label(t))}</span>
+                                                </span>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                </div>
+                                <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                            </div>
+                        </div>
+                    }
+                }).collect_view()}
+            </div>
+        </section>
+    }
+}
+
 #[component]
 fn GuideShell(
     title: TxText,
@@ -13,6 +170,7 @@ fn GuideShell(
     note: TxText,
     steps: Vec<(TxText, TxText)>,
     tips: Vec<TxText>,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let tx = use_tx();
     let checked = RwSignal::new(vec![false; steps.len().max(16)]);
@@ -26,6 +184,7 @@ fn GuideShell(
             <p class="sub">{move || tx.with(|t| blurb(t))}</p>
         </header>
         <div class="product">
+            {children.map(|c| c())}
             <div class="product-head">
                 <h2>{move || tx.with(|t| t.s("단계별 가이드", "Step-by-step guide"))}</h2>
                 <button class="reset" on:click=move |_| checked.set(vec![false; n.max(16)])>
@@ -231,7 +390,9 @@ pub fn AquaPage() -> impl IntoView {
             )
             steps=steps
             tips=tips
-        />
+        >
+            <FishRoster/>
+        </GuideShell>
     }
 }
 
