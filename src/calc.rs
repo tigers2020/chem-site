@@ -341,6 +341,7 @@ pub struct DreamIn {
 pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
     let mut o = Output::default();
     let (count, mush_est, prot_est) = dream_batch(i.small, i.normal, i.large, i.weight_g, e.loss());
+    let (_, held_mush, _) = dream_batch(i.small, i.normal, i.large, i.weight_g, 0.0);
     let mush = pick(i.mush_measured, mush_est);
     let prot = pick(i.protein_measured, prot_est);
     // 알코올은 반응에 줄지 않는다. 한 번에 넣는 머시의 5배만 있으면 수율 50%가 유지된다.
@@ -350,6 +351,11 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
     let extract = pick(i.extract_measured, extract_est);
     let n = units(extract, DREAM_ML);
     let (cap, m, ex) = (tx.t("dream_cap"), tx.t("dream_mush"), tx.t("dream_extract"));
+    let one_size = ((i.small > 0.0) as u8) + ((i.normal > 0.0) as u8) + ((i.large > 0.0) as u8) == 1;
+    let each_cap = if count > 0.0 { held_mush / count } else { 0.0 };
+    if count > 0.0 && one_size {
+        o.results.push(line(tx.s("캡 하나", "Each cap"), ml(each_cap)));
+    }
 
     o.reagents.push(line(m.clone(), ml(mush)));
     o.reagents.push(strong(tx.t("alcohol"), ml(alc)));
@@ -409,13 +415,23 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
         step(
             tx.s("블렌딩", "Blend"),
             if tx.ko() {
+                let holds = if one_size {
+                    format!("{}는 하나당 {}를 가지고 있습니다. ", cap, live(ml(each_cap)))
+                } else {
+                    format!("캡이 가진 {}는 합쳐서 {}입니다. ", m, live(ml(held_mush)))
+                };
                 format!(
-                    "{} {}를 {}에 넣고 가세요. {}가 약 {} 나옵니다. {}로 {}와 {}을 확인하세요.",
+                    "{holds}{} {}를 {}에 넣고 가세요. {}가 약 {} 나옵니다. {}로 {}와 {}을 확인하세요.",
                     cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), m, live(ml(mush)), tx.t("scanner"), m, tx.t("protein")
                 )
             } else {
+                let holds = if one_size {
+                    format!("Each {} holds {}. ", cap, live(ml(each_cap)))
+                } else {
+                    format!("The caps hold {} of {} together. ", live(ml(held_mush)), m)
+                };
                 format!(
-                    "Put {} ({}) in the {} and blend. You get about {} of {}. Check the {} and the {} with the {}.",
+                    "{holds}Put {} ({}) in the {} and blend. You get about {} of {}. Check the {} and the {} with the {}.",
                     cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), live(ml(mush)), m, m, tx.t("protein"), tx.t("scanner")
                 )
             },
@@ -1724,6 +1740,7 @@ mod tests {
         assert_eq!(one.units, 5);
         // 3개 · 모듈 0 (손실 35%): 22×0.65×3 = 42.9 mL
         let bare = dream(&d(3.0, 0.0, 0.0), &Equip { blender: 0, ..FULL }, &ko());
+        assert!(bare.results.iter().any(|l| l.label == "캡 하나" && l.value == "22.0 mL"));
         assert_eq!(bare.reagents[0].value, "42.9 mL");
         let o3 = dream(&d(3.0, 0.0, 0.0), &FULL, &ko());
         assert_eq!(o3.reagents[0].value, "66.0 mL");
