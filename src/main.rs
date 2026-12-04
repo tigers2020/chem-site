@@ -296,10 +296,17 @@ fn App() -> impl IntoView {
                 let e = equip.get();
                 tx.with(|t| {
                     let (g, m) = grade(e.purity());
+                    let cap = e.heat_setpoint_c(0.0) as i64;
+                    let lock = if e.heating < 2 {
+                        t.s(&format!("고정 {cap}°C"), &format!("locked {cap}°C"))
+                    } else {
+                        t.s("최대 160°C", "max 160°C")
+                    };
                     tr!(t,
-                        "{} 손실 {:.0}% · 최대 순도 {:.0}% · 적용 {:.1}% → {} ×{:.2}",
-                        "{} loss {:.0}% · max purity {:.0}% · applied {:.1}% → {} ×{:.2}",
-                        t.t("blender"), e.loss() * 100.0, e.max_purity() * 100.0, e.purity() * 100.0, t.t(g), m)
+                        "{} 손실 {:.0}% · 최대 순도 {:.0}% · 적용 {:.1}% → {} ×{:.2} · {} ×{} {}",
+                        "{} loss {:.0}% · max purity {:.0}% · applied {:.1}% → {} ×{:.2} · {} ×{} {}",
+                        t.t("blender"), e.loss() * 100.0, e.max_purity() * 100.0, e.purity() * 100.0, t.t(g), m,
+                        t.t("heating_plate"), e.heat_rate() as i64, lock)
                 })
             }}
         </p>
@@ -1553,12 +1560,12 @@ fn GrowPage() -> impl IntoView {
     let hint_mach: TxText = |t| t.s("같은 기계가 나란히 돌면 수확, 물, 전력, 이익이 그 배수입니다.", "Parallel machines multiply harvest, water, power and profit.");
     let hint_health: TxText = |t| t.s("양분이 범위를 벗어나면 건강이 깎입니다. 모자라면 작업 1점당 1, 넘치면 0.5. 그 결과를 여기 넣습니다.", "Nutrients outside the crop range cut health: 1 per work point when short, 0.5 when over. Type that result here.");
     let hint_power: TxText = |t| t.s("전류 변환기 기본 1.5. 전자 부품 하나마다 0.1씩 내려가고, 최대 5개입니다.", "A current converter starts at 1.5. Each electronic part takes off 0.1, up to 5.");
-    let hint_neu: TxText = |t| t.s("드림 캡. 1개당 성능 +15, 효능 +15, 캡 +2, 밀 캡. %는 위 합계에 더하세요.", "Dream Cap. Each adds performance +15, efficiency +15 and 2 caps, and makes Meal Caps. Add the percents to the totals above.");
-    let hint_night: TxText = |t| t.s("드림 캡. 1개당 성능 -33, 효능 -50. 중화 모듈이 있으면 밀 캡이 이깁니다.", "Dream Cap. Each is performance -33 and efficiency -50. A neutralizer makes Meal Caps instead.");
-    let hint_loom: TxText = |t| t.s("코튼. 있으면 섬유가 천이 됩니다. 성능 -50, 효능 -100. 여러 개여도 천은 한 번만 바뀝니다.", "Kotton. One turns fiber into fabric. Performance -50, efficiency -100. Extra copies do not change the cloth again.");
-    let hint_nutri: TxText = |t| t.s("1개당 성능 -10, 효능 -10, 열매 +1. 건강이 낮아도 개수는 그대로입니다.", "Each is performance -10, efficiency -10 and +1 fruit. Low health keeps the count.");
-    let hint_fill: TxText = |t| t.s("필러위드. 효능 -25, 개수 +4 한 번, 씨앗은 안 돌아옵니다.", "Fillerweed. Efficiency -25, +4 once, and no seeds come back.");
-    let hint_filter: TxText = |t| t.s("하이드로리드. 효능 -15. 필터 개수는 이 모듈 수입니다.", "Hydroreed. Efficiency -15. Filter count is this module count.");
+    let hint_neu: TxText = |t| t.s("드림 캡 기계만. 1개당 성능 +15, 효능 +15, 캡 +2, 밀 캡.", "Dream Cap machines only. Each is performance +15, efficiency +15, +2 caps, and Meal Caps.");
+    let hint_night: TxText = |t| t.s("드림 캡 기계만. 1개당 성능 -33, 효능 -50. 중화 모듈이 있으면 밀 캡이 이깁니다.", "Dream Cap machines only. Each is performance -33 and efficiency -50. A neutralizer makes Meal Caps instead.");
+    let hint_loom: TxText = |t| t.s("코튼 기계만. 1개당 성능 -50, 효능 -100. 천은 하나면 바뀝니다.", "Kotton machines only. Each is performance -50 and efficiency -100. One is enough to make fabric.");
+    let hint_nutri: TxText = |t| t.s("뉴트리프루트 기계만. 1개당 성능 -10, 효능 -10, 열매 +1.", "Nutrifruit machines only. Each is performance -10, efficiency -10 and +1 fruit.");
+    let hint_fill: TxText = |t| t.s("필러위드 기계만. 1개당 효능 -25. 개수 +4는 한 번이고 씨앗은 안 돌아옵니다.", "Fillerweed machines only. Each is efficiency -25. The +4 count happens once, and no seeds come back.");
+    let hint_filter: TxText = |t| t.s("하이드로리드 기계만. 1개당 효능 -15. 필터 개수는 이 모듈 수입니다.", "Hydroreed machines only. Each is efficiency -15. Filter count is this module count.");
     view! {
         <header>
             <div class="title-row">
@@ -1572,8 +1579,8 @@ fn GrowPage() -> impl IntoView {
             <section class="panel">
                 <h3>{move || tx.with(|t| t.s("설정", "Settings"))}</h3>
                 <p class="panel-help">{move || tx.with(|t| t.s(
-                    "성능·효능·품질 0, 기계 1대, 건강 100%가 기본 씨앗입니다. 전용 모듈 %는 위 합계에 직접 더하세요.",
-                    "0 / 0 / 0 with 1 machine and 100% health is a default seed. Add specialist module percents into the totals above.",
+                    "성능·효능·품질은 모든 기계에 더하는 공통 모듈입니다. 아래 전용 모듈 개수는 그 작물의 밤·전력·수확에만 더해집니다.",
+                    "Performance, efficiency and quality are shared modules on every machine. The specialist counts below change nights, power and harvest for that crop only.",
                 ))}</p>
                 <div class="fields">
                     <Field label=|t| t.s("성능", "Performance") value=perf unit=pct min=-400.0 max=800.0 signed=true hint=hint_perf />

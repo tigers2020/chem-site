@@ -47,6 +47,68 @@ impl Equip {
             self.max_purity()
         }
     }
+    /// 가열판 High 속도. 모듈 3개는 4배, 4개는 16배. 0~2개는 1배.
+    pub fn heat_rate(self) -> f64 {
+        match self.heating.min(4) {
+            3 => 4.0,
+            4 => 16.0,
+            _ => 1.0,
+        }
+    }
+    /// 모듈 0개는 99°C에 고정, 1개는 160°C에 고정, 2개 이상은 160°C까지 직접 설정.
+    pub fn heat_setpoint_c(self, recipe_c: f64) -> f64 {
+        match self.heating {
+            0 => 99.0,
+            1 => 160.0,
+            _ => recipe_c.clamp(26.0, 160.0),
+        }
+    }
+    /// High로 26°C에서 레시피 온도에 닿기까지 초. 설정 온도가 그보다 낮으면 None.
+    pub fn heat_seconds(self, recipe_c: f64) -> Option<i64> {
+        let setpoint = self.heat_setpoint_c(recipe_c);
+        if recipe_c > setpoint + 1e-9 {
+            return None;
+        }
+        if recipe_c <= 26.0 {
+            return Some(0);
+        }
+        let factor = 30.0 * self.heat_rate();
+        let mut temp = 26.0;
+        let mut secs = 0i64;
+        while temp + 1e-6 < recipe_c && secs < 100_000 {
+            let step = (setpoint - temp) * (factor / 350.0) + 1.0;
+            temp = (temp + step).min(setpoint);
+            secs += 1;
+            if temp + 1e-6 >= setpoint && temp + 1e-6 < recipe_c {
+                return None;
+            }
+        }
+        Some(secs)
+    }
+}
+
+/// 가열판 모듈 수에 따라 목표 온도까지 걸리는 시간과 속도 배수를 결과에 넣는다.
+fn note_heat(out: &mut Output, tx: &Tx, e: &Equip, recipe_c: f64) {
+    let rate = e.heat_rate() as i64;
+    match e.heat_seconds(recipe_c) {
+        Some(secs) => out.results.push(line(
+            tx.s("가열 시간", "Heat-up"),
+            tr!(tx, "{secs}초 · ×{rate}", "{secs}s · ×{rate}"),
+        )),
+        None => out.results.push(line(
+            tx.s("가열 시간", "Heat-up"),
+            tx.s("도달 불가", "Out of range"),
+        )),
+    }
+    if e.heating == 1 {
+        out.warnings.push(tr!(
+            tx,
+            "{} 모듈 1개는 목표가 160°C로 고정됩니다. {}°C에서 멈추지 못하고 지나칩니다. 온도를 맞추려면 모듈 2개가 필요합니다.",
+            "One {} module locks the target at 160°C. It will not stop at {}°C. Set the temperature with 2 modules.",
+            tx.t("heating_plate"),
+            live(recipe_c as i64)
+        ));
+    }
 }
 
 /// 순도 → (등급 용어 키, 가격 배수)
@@ -473,6 +535,7 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
     ];
     finisher_warning(&mut o, tx, e);
     evap_warning(&mut o, tx, alc + prot);
+    note_heat(&mut o, tx, e, 45.0);
     o
 }
 
@@ -604,6 +667,7 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
     }
     finisher_warning(&mut o, tx, e);
     evap_warning(&mut o, tx, alc + prot);
+    note_heat(&mut o, tx, e, 45.0);
     o
 }
 
@@ -772,6 +836,7 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
     ];
     finisher_warning(&mut o, tx, e);
     evap_warning(&mut o, tx, alc + prot + lipo);
+    note_heat(&mut o, tx, e, 64.0);
     o
 }
 
@@ -985,6 +1050,7 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
     ]);
     o.steps = steps;
     finisher_warning(&mut o, tx, e);
+    note_heat(&mut o, tx, e, 52.0);
     o
 }
 
@@ -1057,16 +1123,21 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
     let acid = acid_for_stabilizer(meth);
     let red = meth * PH_RED;
     let ph = meth * PH_YIELD;
-    let n_pure = units(ph, PH_ML);
     let p = if i.sell_purity > 0.0 { i.sell_purity.min(e.max_purity()) } else { e.max_purity() };
+    // 모듈 0개는 99°C라 120°C에 닿지 못한다. 레시피 양은 단계에 남기고, 나온 알약은 0이다.
+    let reachable = e.heat_seconds(125.0).is_some();
+    let ph_out = if reachable { ph } else { 0.0 };
+    let n_pure = units(ph_out, PH_ML);
+    let n_pure_step = units(ph, PH_ML);
     // 순도 p로 희석하면 알약 1개(0.5 mL)에 Phanta 0.5·p mL — 추정
-    let n_diluted = units(ph, PH_ML * p);
+    let n_diluted = units(ph_out, PH_ML * p);
+    let n_diluted_step = units(ph, PH_ML * p);
     let nm = tx.t("nmethylol");
 
     o.reagents.push(line(nm.clone(), ml(meth)));
     o.reagents.push(strong(tr!(tx, "{} ({} 제거)", "{} (removes {})", tx.t("acid"), tx.t("stabilizer")), tr!(tx, "약 {}", "~{}", ml(acid))));
     o.reagents.push(strong(tx.t("reducing"), ml(red)));
-    o.results.push(line(tr!(tx, "생성 {}", "{} produced", tx.t("phanta")), ml(ph)));
+    o.results.push(line(tr!(tx, "생성 {}", "{} produced", tx.t("phanta")), ml(ph_out)));
     o.results.push(line(tx.s("순수 상태 알약 수", "Pills if undiluted"), tr!(tx, "{} 알", "{}", n_pure)));
     grade_lines(&mut o, tx, p, n_diluted, PH_BASE, tx.s("알 (희석 기준, 추정)", "pills (diluted, estimate)"));
 
@@ -1144,9 +1215,9 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
                 "{}에서 '{}'를 고르세요. {} {}를 넣으면, 희석하지 않았을 때 {}알이 나옵니다. 순도 {}로 희석하면 약 {}알입니다.",
                 "On the {}, choose '{}'. {} {} makes {} pills undiluted, and about {} pills diluted to {} purity.",
                 tx.t("chem_finisher"), tx.t("phanta_pill"), tx.t("phanta"), live(ml(ph)),
-                live(n_pure),
-                live(if tx.ko() { format!("{:.0}%", p * 100.0) } else { n_diluted.to_string() }),
-                live(if tx.ko() { n_diluted.to_string() } else { format!("{:.0}%", p * 100.0) })
+                live(n_pure_step),
+                live(if tx.ko() { format!("{:.0}%", p * 100.0) } else { n_diluted_step.to_string() }),
+                live(if tx.ko() { n_diluted_step.to_string() } else { format!("{:.0}%", p * 100.0) })
             ),
             None,
         ),
@@ -1171,6 +1242,7 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
         "희석 알약 수는 '알약 1개 = 혼합물 0.5 mL' 규칙에서 계산한 추정치. 희석 재료·방법은 가이드에 명시 없음.",
         "Diluted pill count is an estimate from the '1 pill = 0.5 mL mixture' rule. Guides don't say what to dilute with.",
     ));
+    note_heat(&mut o, tx, e, 125.0);
     o
 }
 
@@ -1390,11 +1462,34 @@ fn nutri_pack(count: i64, health: i64, qual: i64) -> (i64, i64, i64, i64) {
     (s, n, l, 0)
 }
 
+/// 전용 모듈은 그 작물 기계에만 성능·효능을 더한다. 개수만큼 합산된다.
+fn specialist_mods(i: &GrowIn) -> (i64, i64) {
+    match i.crop {
+        GrowCrop::Dream => {
+            let neu = i.neutralizer.max(0);
+            let night = i.nightmare.max(0);
+            (15 * neu - 33 * night, 15 * neu - 50 * night)
+        }
+        GrowCrop::Kotton => {
+            let n = i.loom.max(0);
+            (-50 * n, -100 * n)
+        }
+        GrowCrop::Nutri => {
+            let n = i.nutri_mod.max(0);
+            (-10 * n, -10 * n)
+        }
+        GrowCrop::Filler => (0, -25 * i.filler_prod.max(0)),
+        GrowCrop::Reed => (0, -15 * i.filters.max(0)),
+        GrowCrop::Coffee | GrowCrop::Bloom => (0, 0),
+    }
+}
+
 pub fn grow(i: &GrowIn) -> GrowOut {
     let machines = i.machines.max(0);
     let health = i.health.clamp(0, 100);
-    let speed = grow_speed(i.perf);
-    let kj = grow_kj(i.eff);
+    let (extra_perf, extra_eff) = specialist_mods(i);
+    let speed = grow_speed(i.perf.saturating_add(extra_perf));
+    let kj = grow_kj(i.eff.saturating_add(extra_eff));
     let stalled = speed <= 0;
     let adj = i.qual / 2;
     let cr = if i.cr_per_kj.is_finite() && i.cr_per_kj > 0.0 { i.cr_per_kj } else { 0.0 };
@@ -1934,7 +2029,19 @@ mod tests {
         assert_eq!(o.units, 25);
         let low = phanta(&PhantaIn { bottles: 1.0, meth_measured: 0.0, sell_purity: 0.61 }, &Equip { heating: 0, ..FULL }, &ko());
         assert_eq!(low.warnings.len(), 2); // 가열판 + 희석 안내
-        assert_eq!(low.units, 40);
+        assert_eq!(low.units, 0);
+        assert!(low.results.iter().any(|l| l.label == "가열 시간" && l.value == "도달 불가"));
+        let held = Equip { heating: 2, ..FULL };
+        let fast = Equip { heating: 4, ..FULL };
+        let slow_s = held.heat_seconds(45.0).unwrap();
+        let fast_s = fast.heat_seconds(45.0).unwrap();
+        assert!(fast_s < slow_s);
+        assert_eq!(held.heat_rate(), 1.0);
+        assert_eq!(fast.heat_rate(), 16.0);
+        assert!(Equip { heating: 1, ..FULL }.heat_seconds(125.0).is_some());
+        let cooked = dream(&d(1.0, 0.0, 0.0), &FULL, &ko());
+        assert!(cooked.results.iter().any(|l| l.label == "가열 시간" && l.value.contains("×1")));
+        assert!(cooked.warnings.iter().any(|w| w.contains("160")));
     }
 
     #[test]
@@ -2175,14 +2282,20 @@ mod tests {
         g.neutralizer = 1;
         let meal = grow(&g);
         assert_eq!((meal.kind, meal.count, meal.large), (GrowKind::Meal, 10, 10));
-        assert!(approx(meal.profit, 228.0, 1e-6));
+        assert_eq!((meal.nights, meal.kj_night), (4, 7));
+        assert!(approx(meal.profit, 234.0, 1e-6));
         g.neutralizer = 0;
         g.nightmare = 1;
         let night = grow(&g);
         assert_eq!((night.kind, night.count), (GrowKind::Nightmare, 8));
+        assert_eq!((night.nights, night.kj_night), (5, 12));
         assert!(approx(night.revenue, 208.0, 1e-6));
+        assert!(approx(night.profit, 124.0, 1e-6));
         g.neutralizer = 1;
-        assert_eq!(grow(&g).kind, GrowKind::Meal);
+        let both = grow(&g);
+        assert_eq!(both.kind, GrowKind::Meal);
+        assert_eq!((both.nights, both.kj_night), (4, 10));
+        assert!(approx(both.profit, 216.0, 1e-6));
 
         g = plain(GrowCrop::Kotton);
         g.health = 15;
@@ -2198,7 +2311,8 @@ mod tests {
         g.loom = 1;
         let cloth = grow(&g);
         assert_eq!((cloth.kind, cloth.count), (GrowKind::Fabric, 13));
-        assert!(approx(cloth.profit, 793.0, 1e-6));
+        assert_eq!((cloth.nights, cloth.kj_night), (8, 16));
+        assert!(approx(cloth.profit, 673.0, 1e-6));
 
         g = plain(GrowCrop::Coffee);
         g.health = 50;
@@ -2210,7 +2324,8 @@ mod tests {
         let f = grow(&g);
         assert_eq!((f.count, f.small, f.normal), (9, 1, 8));
         assert_eq!(f.seed_each, 0.0);
-        assert!(approx(f.profit, 74.0, 1e-6));
+        assert_eq!((f.nights, f.kj_night), (1, 10));
+        assert!(approx(f.profit, 71.0, 1e-6));
         g.filler_prod = 0;
         g.qual = -160;
         assert_eq!((grow(&g).count, grow(&g).small, grow(&g).normal), (2, 1, 1));
@@ -2220,7 +2335,8 @@ mod tests {
         let r = grow(&g);
         assert_eq!(r.count, 2);
         assert!(approx(r.revenue, 40.0, 1e-6));
-        assert!(approx(r.profit, 14.0, 1e-6));
+        assert_eq!((r.nights, r.kj_night), (3, 10));
+        assert!(approx(r.profit, 5.0, 1e-6));
 
         g = plain(GrowCrop::Dream);
         g.machines = 2;
