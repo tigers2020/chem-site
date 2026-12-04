@@ -85,7 +85,7 @@ fn App() -> impl IntoView {
     });
 
     // 공통 장비
-    let blender = RwSignal::new(4.0_f64);
+    let blender = RwSignal::new(0.0_f64);
     let finisher = RwSignal::new(4.0_f64);
     let heating = RwSignal::new(1.0_f64);
     let purity_pct = RwSignal::new(0.0_f64);
@@ -1622,9 +1622,9 @@ fn DreamPage(equip: Memo<Equip>) -> impl IntoView {
     let inputs = view! {
         <p class="panel-help">{move || tx.with(|t| t.s("크기를 섞어 넣습니다. 빈 칸은 0입니다.", "Mix the sizes. An empty field counts as 0."))}</p>
         <div class="fields">
-            <Field label=|t| t.s("작음", "Small") value=small unit=OPT_COUNT hint=|t| t.s("위키 평균 머시 17.2 mL.", "Wiki average mush is 17.2 mL.") />
-            <Field label=|t| t.s("보통", "Normal") value=normal unit=OPT_COUNT hint=|t| t.s("위키 평균 머시 27.3 mL.", "Wiki average mush is 27.3 mL.") />
-            <Field label=|t| t.s("큼", "Large") value=large unit=OPT_COUNT hint=|t| t.s("위키 평균 머시 63.1 mL.", "Wiki average mush is 63.1 mL.") />
+            <Field label=|t| t.s("작음", "Small") value=small unit=OPT_COUNT hint=|t| t.s("집어 든 캡 머시 14.4 mL (손실 전). 기준 17.2에 생산 +2 mL, 허약 −25%.", "Picked-up cap is 14.4 mL before blender loss. Base 17.2, then production +2 mL and Weak −25%.") />
+            <Field label=|t| t.s("보통", "Normal") value=normal unit=OPT_COUNT hint=|t| t.s("집어 든 캡 머시 22.0 mL (손실 전). 3개·모듈 0이면 42.9 mL.", "Picked-up cap is 22.0 mL before blender loss. 3 caps with 0 modules is 42.9 mL.") />
+            <Field label=|t| t.s("큼", "Large") value=large unit=OPT_COUNT hint=|t| t.s("집어 든 캡 머시 48.8 mL (손실 전). 기준 63.1에 생산 +2 mL, 허약 −25%.", "Picked-up cap is 48.8 mL before blender loss. Base 63.1, then production +2 mL and Weak −25%.") />
             <Field label=|t| tr!(t, "{} 실측", "Measured {}", t.t("dream_extract")) value=extract unit=|_| "mL".into()
                 hint=|t| t.s("0이면 머시의 50%입니다. DNA를 바꾼 캡은 가열 후 스캔한 추출물 mL를 넣으세요.", "0 uses 50% of the mush. For a DNA-edited cap, enter the extract mL scanned after heating.") />
         </div>

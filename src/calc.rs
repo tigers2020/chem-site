@@ -238,11 +238,9 @@ pub enum CapSize {
     Large,
 }
 impl CapSize {
-    pub fn mush(self) -> f64 {
-        match self { CapSize::Small => 17.2, CapSize::Normal => 27.3, CapSize::Large => 63.1 }
-    }
-    pub fn protein(self) -> f64 {
-        match self { CapSize::Small => 1.3, CapSize::Normal => 2.0, CapSize::Large => 4.6 }
+    /// 게임 Create*DreamCap 무게 (g).
+    pub fn weight_g(self) -> f64 {
+        match self { CapSize::Small => 20.5, CapSize::Normal => 32.5, CapSize::Large => 75.0 }
     }
     pub fn label(self, tx: &Tx) -> String {
         match self {
@@ -261,16 +259,51 @@ pub const DREAM_ML: f64 = 2.0;
 pub const DREAM_BASE: f64 = 18.0;
 /// Mini Alcohol Bottle = 알코올 175 mL + 물 75 mL. 붓는 양 = 필요 알코올 × 250/175.
 pub const MINI_ALC_FACTOR: f64 = 250.0 / 175.0;
-/// Normal cap 32.5 g → Mush 27.3 mL, Protein 2 mL (위키). 무게 비례 가정.
-pub const DREAM_MUSH_PER_G: f64 = 27.3 / 32.5;
-pub const DREAM_PROT_PER_G: f64 = 2.0 / 32.5;
+/// SetDreamCapComposition: 기준 32.5 g에 머시 27.333 mL, 단백질 2 mL.
+const DREAM_REF_G: f64 = 32.5;
+const DREAM_BASE_MUSH_ML: f64 = 27.333;
+/// 씨앗 고유 형질. production_dream_cap_mush 랭크 1 = +2 mL, 그 다음 weak 랭크 1 = 유효 성분 ×0.75.
+const DREAM_PROD_UL: i64 = 2_000;
+const DREAM_WEAK: f64 = 0.75;
 
-/// 작음·보통·큼을 한 냄비에 섞었을 때의 (개수, 손실 전 머시, 손실 전 단백질).
-fn cap_batch(small: f64, normal: f64, large: f64) -> (f64, f64, f64) {
+fn trunc_ul(ml: f64) -> i64 {
+    (ml * 1000.0).trunc() as i64
+}
+
+/// 블렌더에 넣기 직전 캡 1개의 (머시 μl, 단백질 μl).
+/// 상점·수확 캡은 Create*DreamCap → ApplyFactoryGenetics 를 항상 탄다.
+fn dream_cap_ul(weight_g: f64) -> (i64, i64) {
+    let scale = weight_g / DREAM_REF_G;
+    let mush = trunc_ul(DREAM_BASE_MUSH_ML * scale) + DREAM_PROD_UL;
+    let mush = ((mush as f64) * DREAM_WEAK).round() as i64;
+    let prot = trunc_ul(2.0 * scale);
+    (mush, prot)
+}
+
+fn blend_ul(ul: i64, loss: f64) -> i64 {
+    ((ul as f64) * (1.0 - loss)).round() as i64
+}
+
+/// (개수, 블렌딩 후 머시 mL, 블렌딩 후 단백질 mL).
+/// loss 는 캡마다 AwayFromZero 반올림한 뒤 더한다 (BlendInto).
+/// weight_g > 0 이면 개수로 나눈 무게를 크기 표 대신 쓴다.
+fn dream_batch(small: f64, normal: f64, large: f64, weight_g: f64, loss: f64) -> (f64, f64, f64) {
     let count = small + normal + large;
-    let mush = small * CapSize::Small.mush() + normal * CapSize::Normal.mush() + large * CapSize::Large.mush();
-    let prot = small * CapSize::Small.protein() + normal * CapSize::Normal.protein() + large * CapSize::Large.protein();
-    (count, mush, prot)
+    if weight_g > 0.0 {
+        let n = if count > 0.0 { count } else { 1.0 };
+        let (m, p) = dream_cap_ul(weight_g / n);
+        return (n, blend_ul(m, loss) as f64 * n / 1000.0, blend_ul(p, loss) as f64 * n / 1000.0);
+    }
+    let mut mush = 0.0;
+    let mut prot = 0.0;
+    for (n, size) in [(small, CapSize::Small), (normal, CapSize::Normal), (large, CapSize::Large)] {
+        if n > 0.0 {
+            let (m, p) = dream_cap_ul(size.weight_g());
+            mush += blend_ul(m, loss) as f64 * n;
+            prot += blend_ul(p, loss) as f64 * n;
+        }
+    }
+    (count, mush / 1000.0, prot / 1000.0)
 }
 
 fn mix_phrase(tx: &Tx, small: f64, normal: f64, large: f64) -> String {
@@ -307,13 +340,7 @@ pub struct DreamIn {
 
 pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
     let mut o = Output::default();
-    let keep = 1.0 - e.loss();
-    let (count, raw_mush, raw_prot) = cap_batch(i.small, i.normal, i.large);
-    let (mush_est, prot_est) = if i.weight_g > 0.0 {
-        (i.weight_g * DREAM_MUSH_PER_G * keep, i.weight_g * DREAM_PROT_PER_G * keep)
-    } else {
-        (raw_mush * keep, raw_prot * keep)
-    };
+    let (count, mush_est, prot_est) = dream_batch(i.small, i.normal, i.large, i.weight_g, e.loss());
     let mush = pick(i.mush_measured, mush_est);
     let prot = pick(i.protein_measured, prot_est);
     // 알코올은 반응에 줄지 않는다. 한 번에 넣는 머시의 5배만 있으면 수율 50%가 유지된다.
@@ -705,11 +732,8 @@ pub struct NomIn {
 
 pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
     let mut o = Output::default();
-    let keep = 1.0 - e.loss();
     // 드림 더스트와 같다. 크기를 더하고, 실측이 있으면 그 머시·단백질·추출물을 쓴다.
-    let (_count, raw_mush, raw_prot) = cap_batch(i.small, i.normal, i.large);
-    let mush_est = raw_mush * keep;
-    let prot_est = raw_prot * keep;
+    let (_count, mush_est, prot_est) = dream_batch(i.small, i.normal, i.large, 0.0, e.loss());
     let mush = pick(i.mush_measured, mush_est);
     let prot = pick(i.protein_measured, prot_est);
     let extract = pick(i.extract_measured, mush * DREAM_YIELD);
@@ -1693,13 +1717,18 @@ mod tests {
     }
 
     #[test]
-    fn dream_matches_wiki() {
-        // 위키: Normal cap 1개 → Extract 13.7 mL, 6.8 vials (무개조 Blender 4.4)
-        assert_eq!(dream(&d(1.0, 0.0, 0.0), &FULL, &ko()).units, 6);
-        assert!(approx(27.3 * 0.65 * 0.5 / 2.0, 4.4, 0.05));
+    fn dream_matches_picked_up_cap() {
+        // 보통 캡: (trunc(27.333ml)+2ml)×0.75 = 22.0 mL. 모듈 4면 손실 0.
+        let one = dream(&d(1.0, 0.0, 0.0), &FULL, &ko());
+        assert_eq!(one.reagents[0].value, "22.0 mL");
+        assert_eq!(one.units, 5);
+        // 3개 · 모듈 0 (손실 35%): 22×0.65×3 = 42.9 mL
+        let bare = dream(&d(3.0, 0.0, 0.0), &Equip { blender: 0, ..FULL }, &ko());
+        assert_eq!(bare.reagents[0].value, "42.9 mL");
         let o3 = dream(&d(3.0, 0.0, 0.0), &FULL, &ko());
-        assert_eq!(o3.units, 20);
-        assert!(approx(o3.value, 846.0, 1e-6));
+        assert_eq!(o3.reagents[0].value, "66.0 mL");
+        assert_eq!(o3.units, 16);
+        assert!(approx(o3.value, 676.8, 1e-6));
     }
 
     #[test]
@@ -1732,7 +1761,7 @@ mod tests {
 
     #[test]
     fn nomore_matches_wiki() {
-        assert_eq!(nomore(&nom(1.0, 0.0, 0.0), &FULL, &ko()).units, 2);
+        assert_eq!(nomore(&nom(1.0, 0.0, 0.0), &FULL, &ko()).units, 1);
         // 머시 20 mL의 50%가 추출물 10 mL → 노모어 6 mL → 주사기 1개
         assert_eq!(nomore(&nom(0.0, 20.0, 0.0), &FULL, &ko()).units, 1);
     }
@@ -1751,8 +1780,8 @@ mod tests {
         assert!(!blob.contains("포장"));
         assert!(!blob.contains("말리"));
         assert!(o.steps[0].children[0].detail.contains("2개"));
-        assert!(o.steps[0].children[0].detail.contains("54.6 mL"));
-        assert!(o.steps[0].children[1].detail.contains("273.0 mL"));
+        assert!(o.steps[0].children[0].detail.contains("44.0 mL"));
+        assert!(o.steps[0].children[1].detail.contains("220.0 mL"));
         assert!(o.steps[0].children[3].detail.contains("4.0 mL"));
         let typed = nomore(&nom(7.0, 154.0, 14.0), &FULL, &ko());
         let kids = &typed.steps[0].children;
@@ -1777,7 +1806,7 @@ mod tests {
     #[test]
     fn mini_alcohol_pour_matches_bottle() {
         let o = dream(&d(1.0, 0.0, 0.0), &FULL, &ko());
-        assert!(o.steps.iter().any(|s| s.detail.contains("195.0")), "{:?}", o.steps.iter().map(|s| &s.detail).collect::<Vec<_>>());
+        assert!(o.steps.iter().any(|s| s.detail.contains("157.1")), "{:?}", o.steps.iter().map(|s| &s.detail).collect::<Vec<_>>());
     }
 
     #[test]
@@ -1818,29 +1847,30 @@ mod tests {
         let a = dream(&d(1.0, 32.5, 0.0), &FULL, &ko());
         let b = dream(&d(1.0, 0.0, 0.0), &FULL, &ko());
         assert_eq!(a.reagents[0].value, b.reagents[0].value);
-        assert!(approx(75.0 * DREAM_MUSH_PER_G, 63.1, 1.0));
-        assert!(approx(20.5 * DREAM_MUSH_PER_G, 17.2, 0.2));
+        assert_eq!(a.reagents[0].value, "22.0 mL");
+        let large = dream(&DreamIn { small: 0.0, normal: 0.0, large: 1.0, ..d(0.0, 0.0, 0.0) }, &FULL, &ko());
+        assert_eq!(large.reagents[0].value, "48.8 mL");
     }
 
     #[test]
     fn mixed_sizes_add_and_measured_extract_overrides_yield() {
         let mix = dream(&DreamIn { small: 1.0, normal: 1.0, large: 1.0, ..d(0.0, 0.0, 0.0) }, &FULL, &ko());
-        assert_eq!(mix.reagents[0].value, "107.6 mL");
+        assert_eq!(mix.reagents[0].value, "85.2 mL");
         assert_eq!(mix.reagents[2].value, "7.9 mL");
-        assert_eq!(mix.units, 26);
+        assert_eq!(mix.units, 21);
         assert!(mix.steps[0].detail.contains("작음 1개"), "{}", mix.steps[0].detail);
         assert!(mix.steps[0].detail.contains("큼 1개"), "{}", mix.steps[0].detail);
-        let dna = dream(&DreamIn { extract_measured: 10.0, ..d(1.0, 0.0, 0.0) }, &FULL, &ko());
-        assert_eq!(dna.units, 5);
-        assert_eq!(dna.reagents[1].value, "136.5 mL");
+        let dna = dream(&DreamIn { extract_measured: 15.0, ..d(1.0, 0.0, 0.0) }, &FULL, &ko());
+        assert_eq!(dna.units, 7);
+        assert_eq!(dna.reagents[1].value, "110.0 mL");
         assert!(dna.warnings.iter().any(|w| w.contains("DNA")));
     }
 
     #[test]
     fn calibration_warns_on_mismatch() {
-        // 4 × 27.3 × 0.65 = 70.98 → 79 는 +11%
+        // 4 × 14.3 = 57.2 → 79 는 +38%
         let o = dream(&d(4.0, 0.0, 79.0), &Equip { blender: 0, ..FULL }, &ko());
-        assert!(o.warnings.iter().any(|w| w.contains("+11%")));
+        assert!(o.warnings.iter().any(|w| w.contains("+38%")));
     }
 
     #[test]
