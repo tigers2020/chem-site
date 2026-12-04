@@ -713,3 +713,290 @@ pub fn RatPage() -> impl IntoView {
         </GuideShell>
     }
 }
+
+struct GunCard {
+    icon: &'static str,
+    name: TxText,
+    tag: TxText,
+    items: &'static [FeedIcon],
+    line: TxText,
+    notes: TxText,
+}
+
+const GUN_FILAMENT: FeedIcon = FeedIcon {
+    src: "game/gun-filament.png",
+    label: |t| t.s("3D Filament", "3D Filament"),
+};
+const GUN_PARTS: FeedIcon = FeedIcon {
+    src: "game/gun-parts.png",
+    label: |t| t.s("Gun Parts", "Gun Parts"),
+};
+const GUN_METAL: FeedIcon = FeedIcon {
+    src: "game/gun-mod-metal.png",
+    label: |t| t.s("Metal Printer", "Metal Printer"),
+};
+const GUN_CNC: FeedIcon = FeedIcon {
+    src: "game/gun-mod-cnc.png",
+    label: |t| t.s("CNC Module", "CNC Module"),
+};
+const GUN_PERMIT: FeedIcon = FeedIcon {
+    src: "game/gun-permit.png",
+    label: |t| t.s("Weapon Permit", "Weapon Permit"),
+};
+const GUN_MAG22: FeedIcon = FeedIcon {
+    src: "game/gun-mag22.png",
+    label: |t| t.s(".22 Magazine", ".22 Magazine"),
+};
+const GUN_MAG10: FeedIcon = FeedIcon {
+    src: "game/gun-mag10.png",
+    label: |t| t.s("10mm Magazine", "10mm Magazine"),
+};
+const GUN_DRIVER: FeedIcon = FeedIcon {
+    src: "game/gun-screwdriver.png",
+    label: |t| t.s("Screwdriver", "Screwdriver"),
+};
+
+const GUN_CARDS: &[GunCard] = &[
+    GunCard {
+        icon: "game/gun-liberator.png",
+        name: |t| t.s("Liberator", "Liberator"),
+        tag: |t| t.s("필라멘트 권총", "Filament pistol"),
+        items: &[GUN_FILAMENT, GUN_MAG22, GUN_PERMIT],
+        line: |t| t.s(
+            "모듈 없음. Filament ×2 → 1정(진행 50) 또는 ×3 → 2정(진행 60). 칩 ≈250/400 cr.",
+            "No module. Filament ×2 → 1 pistol (progress 50) or ×3 → 2 (progress 60). Chip ≈250/400 cr.",
+        ),
+        notes: |t| t.s(
+            ".22 탄창·하이캡·확장 탄창이 맞습니다. Permit I(Low)면 합법 판매. 시작 키트에도 Poor/New 각 1정이 있습니다.",
+            "Takes .22 / high-cap / extended mags. Permit I (Low) makes sales legal. Start kit includes Poor and New copies.",
+        ),
+    },
+    GunCard {
+        icon: "game/gun-nestfire.png",
+        name: |t| t.s("Nestfire Compact", "Nestfire Compact"),
+        tag: |t| t.s("프레임 → Gun Part", "Frame → Gun Part"),
+        items: &[GUN_METAL, GUN_CNC, GUN_PARTS, GUN_MAG22],
+        line: |t| t.s(
+            "Metal+CNC. Metal Ingot ×1 → Nestfire Frame(진행 60). 인벤에서 Gun Part를 프레임에 쓰면 완성총.",
+            "Metal+CNC. Metal Ingot ×1 → Nestfire Frame (progress 60). Use a Gun Part on the frame in inventory to finish.",
+        ),
+        notes: |t| t.s(
+            "프레임만으로는 총이 아닙니다. 탄창·개머리판 등 다른 출력물은 조립에 쓸 수 없습니다. 인쇄 품질이 기본 스탯에 남습니다.",
+            "A frame is not a gun yet. Magazines and other prints will not assemble it. Print quality carries into base stats.",
+        ),
+    },
+    GunCard {
+        icon: "game/gun-ironcraft.png",
+        name: |t| t.s("Ironcraft 10", "Ironcraft 10"),
+        tag: |t| t.s("10mm 프레임", "10mm frame"),
+        items: &[GUN_METAL, GUN_CNC, GUN_PARTS, GUN_MAG10],
+        line: |t| t.s(
+            "Metal+CNC. Metal Ingot ×1 + Scrap ×1 → Ironcraft Frame(진행 70). 역시 Gun Part로 조립.",
+            "Metal+CNC. Metal Ingot ×1 + Scrap ×1 → Ironcraft Frame (progress 70). Assemble with a Gun Part.",
+        ),
+        notes: |t| t.s(
+            "10mm / 하이캡 / 확장 탄창. Sentinel Mk. III와 탄창 호환. Metal Printer 모듈이 먼저 필요합니다.",
+            "Takes 10mm / high-cap / extended mags (shared with Sentinel Mk. III). Needs the Metal Printer module first.",
+        ),
+    },
+    GunCard {
+        icon: "game/gun-parts.png",
+        name: |t| t.s("Gun Parts", "Gun Parts"),
+        tag: |t| t.s("수리 · 조립", "Refurbish · assemble"),
+        items: &[GUN_PARTS, GUN_DRIVER, GUN_METAL, GUN_CNC],
+        line: |t| t.s(
+            "인쇄: Metal+CNC, Ingot ×1 → Parts ×3(진행 30). 또는 Screwdriver로 일반 총을 분해.",
+            "Print: Metal+CNC, Ingot ×1 → Parts ×3 (progress 30). Or dismantle an ordinary gun with a Screwdriver.",
+        ),
+        notes: |t| t.s(
+            "보관 중인 총에 Parts를 쓰면 컨디션 1단계 상승 시도(Poor→…→Excellent). 성공/실패 모두 Parts 소모, 반복하면 성공률↑.",
+            "Use Parts on an owned gun to try one condition step (Poor→…→Excellent). Success or fail still spends Parts; repeats raise the chance.",
+        ),
+    },
+    GunCard {
+        icon: "game/gun-mod-metal.png",
+        name: |t| t.s("프린터 모듈", "Printer modules"),
+        tag: |t| t.s("Metal · CNC · Batch", "Metal · CNC · Batch"),
+        items: &[GUN_METAL, GUN_CNC, GUN_FILAMENT],
+        line: |t| t.s(
+            "없음: 필라멘트/스크랩 칩(.22탄창·조준기). Metal(300): 전투칼·10mm탄창. Metal+CNC(400): 프레임·Parts.",
+            "None: filament/scrap chips (.22 mags, sights). Metal (300): combat blades, 10mm mags. Metal+CNC (400): frames & Parts.",
+        ),
+        notes: |t| t.s(
+            "Melee Batch(250)는 근접 칩에만 +1정, 총기/Parts에는 무효이고 전력·시간을 더 먹습니다. 목요일 Retired Gunsmith가 모듈을 팝니다.",
+            "Melee Batch (250) adds one melee print only — ignored by firearm/Parts chips, and it burns extra power/time. Thursday Retired Gunsmith sells modules.",
+        ),
+    },
+    GunCard {
+        icon: "game/gun-permit.png",
+        name: |t| t.s("허가증", "Weapon permits"),
+        tag: |t| t.s("Security 평판", "Security reputation"),
+        items: &[GUN_PERMIT],
+        line: |t| t.s(
+            "I: 300 cr · 전달 Security 20 · 회수 <0 · Low. II: 600/50/30 · Medium. III: 900/80/60 · High.",
+            "I: 300 cr · deliver @ Security 20 · revoke <0 · Low. II: 600/50/30 · Medium. III: 900/80/60 · High.",
+        ),
+        notes: |t| t.s(
+            "허가증이 있으면 해당 등급 총·탄약이 밀수품으로 안 잡히지만 밀수 할증은 절반. 쇼케이스에 두면 총기 손님 확률이 오릅니다.",
+            "A permit stops that class counting as contraband, but you keep only half the contraband markup. Displaying one raises gun-buyer visits.",
+        ),
+    },
+];
+
+#[component]
+fn GunRoster() -> impl IntoView {
+    let tx = use_tx();
+    let active = RwSignal::new(0usize);
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("인쇄 · 올려서 상세", "Print jobs · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘에 마우스를 올리거나 탭/포커스하면, 아래 칸에 재료·모듈·주의사항이 나옵니다.",
+                "Hover, tap or focus an icon — materials, modules and notes appear in the panel below.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {GUN_CARDS.iter().enumerate().map(|(i, card)| {
+                    let icon = card.icon;
+                    let name = card.name;
+                    let tag = card.tag;
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || active.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| active.set(i)
+                            on:focus=move |_| active.set(i)
+                            on:click=move |_| active.set(i)
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| tag(t))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = active.get().min(GUN_CARDS.len().saturating_sub(1));
+                    let card = &GUN_CARDS[i];
+                    let icon = card.icon;
+                    let name = card.name;
+                    let tag = card.tag;
+                    let line = card.line;
+                    let notes = card.notes;
+                    let items = card.items;
+                    view! {
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| name(t))}</b>
+                                    <span>{move || tx.with(|t| tag(t))}</span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-line">{move || tx.with(|t| line(t))}</p>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("관련 아이템", "Related items"))}</span>
+                                <div class="fish-feed-row">
+                                    {items.iter().map(|f| {
+                                        let src = f.src;
+                                        let label = f.label;
+                                        view! {
+                                            <span class="fish-feed">
+                                                <img class="px" src=src width="36" height="28" alt="" />
+                                                <span>{move || tx.with(|t| label(t))}</span>
+                                            </span>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                        </div>
+                    }
+                }}
+            </div>
+        </section>
+    }
+}
+
+/// 총기공 / Gunsmith · 3D print + permit loop.
+#[component]
+pub fn GunPage() -> impl IntoView {
+    let steps: Vec<(TxText, TxText)> = vec![
+        (
+            |t| t.s("프린터 전원·칩", "Power and chip the printer"),
+            |t| t.s(
+                "3D Printer 상태를 보고 Energy Cell을 넣으세요. 칩이 제품·재료·필요 모듈을 정합니다. 시작기는 Shabby에 Eco+Corrupted가 끼어 있을 수 있습니다.",
+                "Check the 3D Printer, seat an Energy Cell, then insert a chip — it picks the product, materials and modules. Starters can be Shabby with stuck Eco + Corrupted modules.",
+            ),
+        ),
+        (
+            |t| t.s("재료 넣고 밤새 인쇄", "Load materials and print overnight"),
+            |t| t.s(
+                "Filament / Scrap / Ingot과 출력 공간을 맞춘 뒤 밤을 넘기세요. 큰 작업은 진행도가 높아 여러 밤이 걸립니다. 멈추면 칩·수량·모듈·전력·공간을 다시 보세요.",
+                "Load filament, scrap or ingots and leave output room, then wait nights. High progress jobs span multiple nights. If it stalls, recheck chip, amounts, modules, power and space.",
+            ),
+        ),
+        (
+            |t| t.s("프레임은 Gun Part로 조립", "Assemble frames with Gun Parts"),
+            |t| t.s(
+                "Nestfire/Ironcraft 프레임은 총이 아닙니다. 인벤에서 Gun Part를 프레임에 쓰면 둘 다 소모되고 완성총이 나옵니다. 탄창으로는 안 됩니다.",
+                "Nestfire/Ironcraft frames are not guns. Use a Gun Part on the frame in inventory — both are consumed and the firearm appears. Magazines will not assemble it.",
+            ),
+        ),
+        (
+            |t| t.s("분해·수리", "Salvage and refurbish"),
+            |t| t.s(
+                "쓸모없는 일반 총에 Screwdriver → Gun Parts. 남길 총에는 Parts로 컨디션 1단계 시도(Poor→Fair→Good→Excellent). 반복할수록 성공률이 오릅니다.",
+                "Screwdriver on an unwanted ordinary gun → Gun Parts. Parts on a keeper try one condition step (Poor→Fair→Good→Excellent). Repeats raise the success chance.",
+            ),
+        ),
+        (
+            |t| t.s("모드 장착·주문 맞추기", "Fit mods for orders"),
+            |t| t.s(
+                "슬롯: Stock·Rail·Magazine·Underbarrel·Barrel·Special×3. 구경만 같다고 탄창이 맞는 건 아닙니다. 주문은 Firepower 등 수치가 ‘초과’여야 하고, 같은 값은 실패입니다.",
+                "Slots: Stock, Rail, Magazine, Underbarrel, Barrel, Special×3. Matching caliber alone does not prove a mag fits. Order stats must be strictly above the number — equal fails.",
+            ),
+        ),
+        (
+            |t| t.s("허가증·손님", "Permits and buyers"),
+            |t| t.s(
+                "허가증을 쇼케이스에 두면 총기 손님 확률이 오릅니다. Lower는 기본, 용병은 중급, Upper는 고급을 요구합니다. ‘베스트’ 주문은 시세+50%.",
+                "Displaying a permit raises gun-buyer odds. Lower Levels want basics, mercenaries mid-tier, Upper Levels high-tier. “Best gun” orders pay market +50%.",
+            ),
+        ),
+    ];
+    let tips: Vec<TxText> = vec![
+        |t| t.s(
+            "직업이 아니면 Wild’s Network Retired Gunsmith 650 cr. 목요일마다 칩·필라멘트·모드·모듈을 가져옵니다(허가증이 많을수록 희귀 칩↑).",
+            "Without the start, buy Retired Gunsmith in Wild’s Network for 650 cr. Thursdays bring chips, filament, mods and modules (more permits → rarer chips).",
+        ),
+        |t| t.s(
+            "잉곳은 용광로(고물 루프)에서 옵니다. Electronic Parts(Common)는 덤프/손님, Filament 기본가 12 cr.",
+            "Metal Ingots come from the furnace (Junker loop). Electronic Parts (Common) from dumps/traders; filament base value is 12 cr.",
+        ),
+        |t| t.s(
+            "수치 출처: probably-stolen.org gunsmithing, wiki.gg Gunsmith / Gun Parts / Gun mods. 패치로 바뀔 수 있습니다.",
+            "Figures from the gunsmithing guide and wiki.gg Gunsmith / Gun Parts / Gun mods. Patches may change them.",
+        ),
+    ];
+    view! {
+        <GuideShell
+            title=|t| t.s("총기공", "Gunsmith")
+            blurb=|t| t.s(
+                "3D 프린터로 총·부품·모드를 만들고 허가증 아래 판매합니다. 시작 키트는 프린터, Liberator/Nestfire, 모드·탄약, Screwdriver, Class I Permit입니다.",
+                "Print guns, parts and mods on a 3D Printer, then sell under a weapon permit. The start kit is a printer, Liberator/Nestfire stock, mods and ammo, a Screwdriver and Class I Permit.",
+            )
+            icon="game/gun.png"
+            note=|t| t.s(
+                "목표: 칩·모듈·재료를 맞춰 인쇄하고, 프레임은 Parts로 조립한 뒤 주문 스탯에 맞게 모드를 끼웁니다.",
+                "Goal: match chip, modules and materials, assemble frames with Parts, then fit mods to beat order stats.",
+            )
+            steps=steps
+            tips=tips
+        >
+            <GunRoster/>
+        </GuideShell>
+    }
+}

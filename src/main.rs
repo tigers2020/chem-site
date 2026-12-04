@@ -3,7 +3,7 @@ mod guides;
 mod i18n;
 
 use calc::*;
-use guides::{AquaPage, JunkPage, RatPage};
+use guides::{AquaPage, GunPage, JunkPage, RatPage};
 use i18n::{decode_overrides, encode_overrides, Lang, Tx, TERMS};
 use leptos::prelude::*;
 use std::collections::BTreeMap;
@@ -47,6 +47,7 @@ enum Section {
     Junk,
     Aqua,
     Rat,
+    Gun,
 }
 
 #[component]
@@ -65,6 +66,7 @@ fn App() -> impl IntoView {
     let seen_junk = RwSignal::new(false);
     let seen_aqua = RwSignal::new(false);
     let seen_rat = RwSignal::new(false);
+    let seen_gun = RwSignal::new(false);
     Effect::new(move |_| {
         if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
             if let Some(el) = doc.document_element() {
@@ -78,6 +80,7 @@ fn App() -> impl IntoView {
                 Section::Junk => tx.with(|t| t.s("Probably Stolen · 고물상", "Probably Stolen · Junker")),
                 Section::Aqua => tx.with(|t| t.s("Probably Stolen · 양식업자", "Probably Stolen · Aquafarmer")),
                 Section::Rat => tx.with(|t| t.s("Probably Stolen · 쥐 사육사", "Probably Stolen · Rat Wrangler")),
+                Section::Gun => tx.with(|t| t.s("Probably Stolen · 총기공", "Probably Stolen · Gunsmith")),
             };
             doc.set_title(&title);
         }
@@ -122,6 +125,7 @@ fn App() -> impl IntoView {
             Section::Junk => seen_junk.set(true),
             Section::Aqua => seen_aqua.set(true),
             Section::Rat => seen_rat.set(true),
+            Section::Gun => seen_gun.set(true),
             Section::Home => {}
         }
         section.set(dest);
@@ -160,6 +164,10 @@ fn App() -> impl IntoView {
                     <img class="px nav-ico" src="game/rat-nav.png" width="18" height="18" alt="" />
                     {move || tx.with(|t| t.s("쥐", "Rats"))}
                 </button>
+                <button class:active=move || section.get() == Section::Gun on:click=move |_| go(Section::Gun)>
+                    <img class="px nav-ico" src="game/gun-nav.png" width="18" height="18" alt="" />
+                    {move || tx.with(|t| t.s("총기", "Guns"))}
+                </button>
             </nav>
             <label class="lang">
                 <span>"Language"</span>
@@ -187,8 +195,8 @@ fn App() -> impl IntoView {
                 <div class="home-hero-copy">
                     <img class="home-logo" src="game/logo.png" width="220" height="220" alt="Probably Stolen" />
                     <p class="sub">{move || tx.with(|t| t.s(
-                        "화학·양조·수경 계산과 고물·양식·쥐 사육 단계 가이드를 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
-                        "Calculators for chemistry, brewing and hydroponics, plus step guides for junker, aquafarmer and rat wrangler. Open one with a button, and come back with the menu above.",
+                        "화학·양조·수경 계산과 고물·양식·쥐·총기 단계 가이드를 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
+                        "Calculators for chemistry, brewing and hydroponics, plus step guides for junker, aquafarmer, rat wrangler and gunsmith. Open one with a button, and come back with the menu above.",
                     ))}</p>
                     <div class="home-links">
                         <button class="home-link chem" type="button" on:click=move |_| go(Section::Chem)>
@@ -259,6 +267,17 @@ fn App() -> impl IntoView {
                                     "Cage, breeding, hygiene and butcher checklist.",
                                 ))}</span>
                             </span>
+                        </button>
+                        <button class="home-link gun" type="button" on:click=move |_| go(Section::Gun)>
+                            <img class="px home-ico" src="game/gun.png" width="48" height="28" alt="" />
+                            <span class="home-text">
+                                <span class="home-title">{move || tx.with(|t| t.s("총기공", "Gunsmith"))}</span>
+                                <span class="home-copy">{move || tx.with(|t| t.s(
+                                    "3D 인쇄·조립·수리·허가증 체크리스트.",
+                                    "3D print, assemble, refurbish and permit checklist.",
+                                ))}</span>
+                            </span>
+                            <img class="px home-side" src="game/gun-printer.png" width="32" height="32" alt="" />
                         </button>
                     </div>
                 </div>
@@ -351,6 +370,10 @@ fn App() -> impl IntoView {
 
         <div class="page" style:display=move || if section.get() == Section::Rat { "block" } else { "none" }>
             {move || seen_rat.get().then(|| view! { <RatPage/> })}
+        </div>
+
+        <div class="page" style:display=move || if section.get() == Section::Gun { "block" } else { "none" }>
+            {move || seen_gun.get().then(|| view! { <GunPage/> })}
         </div>
     }
 }
