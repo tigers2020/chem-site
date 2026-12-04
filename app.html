@@ -4,9 +4,25 @@
   <meta charset="utf-8" />
   <base href="/" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Probably Stolen chemistry, brewing and hydroponics calculators plus junker, aquafarmer, rat and gunsmith guides." />
+  <meta name="description" content="Fan calculators for the Probably Stolen pawn shop: chemistry, brewing and hydroponics amounts, plus junker, aquafarmer, rat and gunsmith step guides." />
+  <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#101417" />
-  <title>Probably Stolen · Chemistry calculator + process</title>
+  <meta name="application-name" content="Probably Stolen" />
+  <title>Probably Stolen · Pawn shop calculators</title>
+  <link rel="icon" href="/game/logo-mark.png" type="image/png" />
+  <link rel="canonical" href="/" />
+  <meta property="og:site_name" content="Probably Stolen" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Probably Stolen · Pawn shop calculators" />
+  <meta property="og:description" content="Fan calculators for the Probably Stolen pawn shop: chemistry, brewing and hydroponics amounts, plus junker, aquafarmer, rat and gunsmith step guides." />
+  <meta property="og:url" content="/" />
+  <meta property="og:image" content="/game/hero.webp" />
+  <meta property="og:image:alt" content="Probably Stolen pawn shop counter" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Probably Stolen · Pawn shop calculators" />
+  <meta name="twitter:description" content="Fan calculators for the Probably Stolen pawn shop: chemistry, brewing and hydroponics amounts, plus junker, aquafarmer, rat and gunsmith step guides." />
+  <meta name="twitter:image" content="/game/hero.webp" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Probably Stolen calculators","applicationCategory":"GameApplication","operatingSystem":"Web","isAccessibleForFree":true,"description":"Fan calculators for the Probably Stolen pawn shop: chemistry, brewing and hydroponics amounts, plus junker, aquafarmer, rat and gunsmith step guides.","url":"/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <!-- Galmuri: non-blocking so first paint is not gated on the CDN -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.38.1/dist/galmuri.css" media="print" onload="this.media='all'" />
@@ -16,11 +32,29 @@
   <link data-trunk rel="css" href="style.css" />
   <link data-trunk rel="copy-dir" href="game" data-target-path="game" />
   <link data-trunk rel="copy-file" href="ads.txt" />
+  <link data-trunk rel="copy-file" href="robots.txt" />
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8656519147515821" crossorigin="anonymous"></script>
   <link data-trunk rel="rust"
         data-wasm-opt="z"
         data-wasm-opt-params="--enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals --enable-reference-types --enable-multivalue" />
 </head>
-<body></body>
+<body>
+  <noscript>
+    <main class="site-foot">
+      <h1>Probably Stolen</h1>
+      <p>Fan calculators for the Probably Stolen pawn shop: chemistry, brewing and hydroponics amounts, plus junker, aquafarmer, rat and gunsmith step guides.</p>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/chem">Chemistry</a>
+        <a href="/brewing">Brewing</a>
+        <a href="/hydroponics">Hydroponics</a>
+        <a href="/junker">Junker</a>
+        <a href="/aqua">Aquafarmer</a>
+        <a href="/rats">Rat wrangler</a>
+        <a href="/guns">Gunsmith</a>
+      </nav>
+    </main>
+  </noscript>
+</body>
 </html>
 

@@ -28,31 +28,27 @@ body {
   margin: 0;
   position: relative;
   z-index: 0;
-  background:
-    radial-gradient(900px 420px at 12% -8%, #1c3334 0%, transparent 55%),
-    radial-gradient(700px 360px at 88% 0%, #241a22 0%, transparent 50%),
-    var(--shop);
+  background-color: var(--shop);
   color: var(--text);
   font-size: 16px;
   line-height: 1.5;
-}
-/* Shop-wall grit. Sits under the pages; the tile is already translucent. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: url("game/shop-grit.png") repeat;
-  background-size: 192px 192px;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 img.px {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   flex-shrink: 0;
   object-fit: contain;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("game/shop-bg.webp") center / cover no-repeat;
+  opacity: 0.2;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 button, a, input, select { touch-action: manipulation; scroll-margin-top: 72px; }
 button { cursor: pointer; }
@@ -103,20 +99,74 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
 .topbar .lang { margin-left: auto; }
 
 .home-page { max-width: none; margin: 0; padding: 0; }
-/* Each station keeps the same metal, with its own light in the corners. */
-.page:not(.home-page) {
-  background:
-    radial-gradient(820px 460px at 0% -8%, var(--wash, transparent), transparent 62%),
-    radial-gradient(640px 380px at 100% 0%, color-mix(in srgb, var(--wash, transparent) 45%, transparent), transparent 58%);
-  background-attachment: fixed;
+/* Faint in-game sprites only. No drawn texture. */
+.page:not(.home-page) { position: relative; z-index: 0; }
+.page:not(.home-page)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.22;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background-position:
+    left 1% top 16%,
+    right 2% top 20%,
+    right 6% bottom 8%,
+    left 3% bottom 6%;
+  background-size: 192px auto, 128px auto, 160px auto, 112px auto;
 }
-.page:nth-child(3) { --wash: rgba(26, 79, 76, 0.85); }   /* chemistry */
-.page:nth-child(4) { --wash: rgba(110, 49, 64, 0.72); }  /* brewing */
-.page:nth-child(5) { --wash: rgba(47, 90, 44, 0.75); }   /* hydroponics */
-.page:nth-child(6) { --wash: rgba(120, 86, 42, 0.7); }   /* junker */
-.page:nth-child(7) { --wash: rgba(36, 92, 122, 0.7); }   /* aqua */
-.page:nth-child(8) { --wash: rgba(92, 62, 120, 0.68); }  /* rats */
-.page:nth-child(9) { --wash: rgba(70, 84, 96, 0.75); }   /* guns */
+.page-chem::before {
+  background-image:
+    url("game/chemist.png"),
+    url("game/vial-dream.png"),
+    url("game/chem-lab.png"),
+    url("game/vial-nightmare.png");
+}
+.page-brew::before {
+  background-image:
+    url("game/wine-berry.png"),
+    url("game/yeast.png"),
+    url("game/brew-berry.png"),
+    url("game/alcohol.png");
+}
+.page-grow::before {
+  background-image:
+    url("game/hydroponic.png"),
+    url("game/dream-cap.png"),
+    url("game/coffee.png"),
+    url("game/grow-kotton.png");
+}
+.page-junk::before {
+  background-image:
+    url("game/junk.png"),
+    url("game/furnace.png"),
+    url("game/junk-scrap.png"),
+    url("game/junk-ingot.png");
+}
+.page-aqua::before {
+  background-image:
+    url("game/aqua.png"),
+    url("game/fish-tilapia.png"),
+    url("game/fish-eel.png"),
+    url("game/fish-sturgeon.png");
+}
+.page-rat::before {
+  background-image:
+    url("game/rat.png"),
+    url("game/rat-adult.png"),
+    url("game/rat-feed.png"),
+    url("game/rat-feed-cheese.png");
+}
+.page-gun::before {
+  background-image:
+    url("game/gun.png"),
+    url("game/gun-printer.png"),
+    url("game/gun-liberator.png"),
+    url("game/gun-parts.png");
+}
 .home-hero {
   position: relative; min-height: min(92vh, 920px);
   display: grid; align-items: end;
@@ -147,8 +197,9 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
   max-width: 1040px; width: 100%; margin: 0 auto;
   padding: 48px 20px 36px;
 }
+h1.home-logo-wrap { margin: 0 0 14px; font-size: 0; line-height: 0; }
 .home-logo {
-  display: block; width: min(220px, 42vw); height: auto; margin: 0 0 14px;
+  display: block; width: min(220px, 42vw); height: auto; margin: 0;
   filter: drop-shadow(0 10px 24px rgba(0,0,0,0.55));
   animation: logo-in 700ms var(--ease) both;
 }
@@ -186,6 +237,11 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
 .home-link.gun .home-title { color: #c8d4e0; }
 
 .fish-roster { margin-bottom: 14px; }
+.page > .fish-roster {
+  max-width: calc(1040px - 40px);
+  margin-left: auto;
+  margin-right: auto;
+}
 .fish-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
@@ -401,7 +457,9 @@ b.live {
 .asks { display: flex; flex-direction: column; gap: 8px; }
 
 .board, .panel {
-  border: 1px solid var(--line); background: var(--panel); padding: 16px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  padding: 16px;
   margin-bottom: 12px;
 }
 .board { border-color: color-mix(in srgb, var(--cyan) 55%, var(--line)); }
@@ -489,6 +547,8 @@ ul.warn {
 ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 ol.steps li.station {
   border: 1px solid var(--line); background: var(--panel); margin: 0;
+  user-select: none;
+  -webkit-user-select: none;
 }
 ol.steps li.station.now { border-color: var(--cyan); background: #102624; }
 .station-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; }
@@ -573,6 +633,28 @@ ol.steps li.station.done .detail b.live { background: #3c4a50; color: var(--mute
 .temp.big { margin-left: 0; }
 
 footer { color: var(--muted); font-size: 13px; padding-top: 16px; padding-bottom: 36px; }
+.site-foot {
+  max-width: none;
+  margin: 0;
+  padding: 28px max(20px, 4vw) 40px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, #0c1012 94%, transparent);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.site-foot-name {
+  margin: 0 0 8px;
+  font-family: var(--ui);
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--mint);
+  -webkit-font-smoothing: none;
+}
+.site-foot p { margin: 0; max-width: 46rem; }
+.site-foot-copy { margin-top: 14px; }
+.site-foot a { color: var(--cyan); }
+.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
 .ad-slot { max-width: 1040px; margin: 8px auto 0; padding: 0 20px 8px; }
 .ad-lab { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; margin-bottom: 4px; }
 .ad-slot .adsbygoogle { min-height: 90px; }
@@ -633,6 +715,15 @@ ol.recipe li, ul.recipe li { margin-bottom: 8px; }
   .slot { width: 72px; }
   ol.steps .detail { padding-left: 16px; }
   .home-hero { min-height: 100svh; }
+  .page:not(.home-page)::before {
+    opacity: 0.14;
+    background-size: 96px auto, 72px auto, 84px auto, 64px auto;
+    background-position:
+      left -20px top 88px,
+      right -24px top 120px,
+      right -16px bottom 16px,
+      left -28px bottom 24px;
+  }
   .home-link { grid-template-columns: auto 1fr; }
   .home-thumbs, .home-side { display: none; }
   .home-hero-veil {

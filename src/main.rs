@@ -50,6 +50,60 @@ enum Section {
     Gun,
 }
 
+fn section_copy(section: Section, t: &Tx) -> (&'static str, String, String) {
+    let (title_ko, title_en, desc_ko, desc_en) = match section {
+        Section::Home => (
+            "Probably Stolen · 전당포 계산기와 가이드",
+            "Probably Stolen · Pawn shop calculators",
+            "Probably Stolen 전당포를 위한 팬 계산기입니다. 화학, 양조, 수경의 넣을 양과 고물상, 양식, 쥐, 총기공 단계 가이드를 모았습니다.",
+            "Fan calculators for the Probably Stolen pawn shop: chemistry, brewing and hydroponics amounts, plus junker, aquafarmer, rat and gunsmith step guides.",
+        ),
+        Section::Chem => (
+            "Probably Stolen · 화학 계산기 + 공정",
+            "Probably Stolen · Chemistry calculator + process",
+            "Probably Stolen 화학 계산기. 드림 더스트, 나이트메어, 카페인, 노모어, 판타의 모듈 손실, 순도, 온도와 공정 체크리스트.",
+            "Chemistry calculator for Probably Stolen. Dream Dust, Nightmare Dust, caffeine, NoMore and Phanta, with module loss, purity, heat and a process checklist.",
+        ),
+        Section::Brew => (
+            "Probably Stolen · 양조 레시피",
+            "Probably Stolen · Brewing recipes",
+            "Probably Stolen 양조 계산기. 효모, 베리 등급, 하룻밤 이익을 비교하고 발효와 숙성 순서를 적습니다.",
+            "Brewing calculator for Probably Stolen. Compare yeast, berry grade and overnight profit, with ferment and aging notes.",
+        ),
+        Section::Grow => (
+            "Probably Stolen · 수경 재배",
+            "Probably Stolen · Hydroponics",
+            "Probably Stolen 수경 계산기. 작물 모듈, 수확량, 이익을 전당포 재배실 기준으로 계산합니다.",
+            "Hydroponics calculator for Probably Stolen. Crop modules, harvest size and profit for the pawn shop grow room.",
+        ),
+        Section::Junk => (
+            "Probably Stolen · 고물상",
+            "Probably Stolen · Junker",
+            "Probably Stolen 고물상 가이드. 용광로, 스크랩, 덤프 도구(플래시, 스캐너, 커터)를 단계로 체크합니다.",
+            "Junker guide for Probably Stolen. Furnace, scrap and the dump tools: flashlight, scanner and cutter, as a step checklist.",
+        ),
+        Section::Aqua => (
+            "Probably Stolen · 양식업자",
+            "Probably Stolen · Aquafarmer",
+            "Probably Stolen 양식 가이드. RAS 틸라피아를 입식, 번식, 도축 순서로 적습니다.",
+            "Aquafarmer guide for Probably Stolen. RAS tilapia stock, breeding and butcher steps, in order.",
+        ),
+        Section::Rat => (
+            "Probably Stolen · 쥐 사육사",
+            "Probably Stolen · Rat Wrangler",
+            "Probably Stolen 쥐 사육 가이드. 케이지, 번식, 위생, 도축 체크리스트입니다.",
+            "Rat wrangler guide for Probably Stolen. Cage setup, breeding, hygiene and the butcher checklist.",
+        ),
+        Section::Gun => (
+            "Probably Stolen · 총기공",
+            "Probably Stolen · Gunsmith",
+            "Probably Stolen 총기공 가이드. 3D 인쇄, 조립, 수리, 허가증 체크리스트입니다.",
+            "Gunsmith guide for Probably Stolen. 3D print, assemble, refurbish and the permit checklist.",
+        ),
+    };
+    (section_path(section), t.s(title_ko, title_en), t.s(desc_ko, desc_en))
+}
+
 fn section_path(section: Section) -> &'static str {
     match section {
         Section::Home => "/",
@@ -75,6 +129,77 @@ fn section_from_path(path: &str) -> Section {
         "/guns" => Section::Gun,
         _ => Section::Home,
     }
+}
+
+fn upsert_meta(doc: &web_sys::Document, attr: &str, key: &str, content: &str) {
+    let selector = format!("meta[{attr}=\"{key}\"]");
+    if let Ok(Some(el)) = doc.query_selector(&selector) {
+        let _ = el.set_attribute("content", content);
+        return;
+    }
+    let (Ok(el), Some(head)) = (doc.create_element("meta"), doc.head()) else {
+        return;
+    };
+    let _ = el.set_attribute(attr, key);
+    let _ = el.set_attribute("content", content);
+    let _ = head.append_child(&el);
+}
+
+fn upsert_canonical(doc: &web_sys::Document, url: &str) {
+    if let Ok(Some(el)) = doc.query_selector("link[rel=\"canonical\"]") {
+        let _ = el.set_attribute("href", url);
+        return;
+    }
+    let (Ok(el), Some(head)) = (doc.create_element("link"), doc.head()) else {
+        return;
+    };
+    let _ = el.set_attribute("rel", "canonical");
+    let _ = el.set_attribute("href", url);
+    let _ = head.append_child(&el);
+}
+
+fn sync_meta(doc: &web_sys::Document, title: &str, desc: &str, url: &str, image: &str) {
+    upsert_meta(doc, "name", "description", desc);
+    upsert_meta(doc, "name", "robots", "index, follow");
+    upsert_meta(doc, "property", "og:title", title);
+    upsert_meta(doc, "property", "og:description", desc);
+    upsert_meta(doc, "property", "og:url", url);
+    upsert_meta(doc, "property", "og:image", image);
+    upsert_meta(doc, "property", "og:type", "website");
+    upsert_meta(doc, "property", "og:site_name", "Probably Stolen");
+    upsert_meta(doc, "name", "twitter:card", "summary_large_image");
+    upsert_meta(doc, "name", "twitter:title", title);
+    upsert_meta(doc, "name", "twitter:description", desc);
+    upsert_meta(doc, "name", "twitter:image", image);
+    upsert_canonical(doc, url);
+}
+
+fn json_escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn sync_json_ld(doc: &web_sys::Document, title: &str, desc: &str, url: &str) {
+    let body = format!(
+        concat!(
+            "{{\"@context\":\"https://schema.org\",\"@type\":\"WebApplication\",",
+            "\"name\":\"{}\",\"applicationCategory\":\"GameApplication\",\"operatingSystem\":\"Web\",",
+            "\"isAccessibleForFree\":true,\"description\":\"{}\",\"url\":\"{}\",",
+            "\"offers\":{{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"}}}}"
+        ),
+        json_escape(title),
+        json_escape(desc),
+        json_escape(url),
+    );
+    if let Ok(Some(el)) = doc.query_selector("script[type=\"application/ld+json\"]") {
+        el.set_text_content(Some(&body));
+        return;
+    }
+    let (Ok(el), Some(head)) = (doc.create_element("script"), doc.head()) else {
+        return;
+    };
+    let _ = el.set_attribute("type", "application/ld+json");
+    el.set_text_content(Some(&body));
+    let _ = head.append_child(&el);
 }
 
 fn window_path() -> String {
@@ -143,21 +268,20 @@ fn App() -> impl IntoView {
     let seen_rat = RwSignal::new(initial == Section::Rat);
     let seen_gun = RwSignal::new(initial == Section::Gun);
     Effect::new(move |_| {
-        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-            if let Some(el) = doc.document_element() {
-                let _ = el.set_attribute("lang", lang.get().code());
+        let (path, title, desc) = tx.with(|t| section_copy(section.get(), t));
+        let lang_code = lang.get().code();
+        if let Some(win) = web_sys::window() {
+            if let Some(doc) = win.document() {
+                if let Some(el) = doc.document_element() {
+                    let _ = el.set_attribute("lang", lang_code);
+                }
+                doc.set_title(&title);
+                let origin = win.location().origin().unwrap_or_default();
+                let url = format!("{origin}{path}");
+                let image = format!("{origin}/game/hero.webp");
+                sync_meta(&doc, &title, &desc, &url, &image);
+                sync_json_ld(&doc, &title, &desc, &url);
             }
-            let title = match section.get() {
-                Section::Home => tx.with(|t| t.s("Probably Stolen", "Probably Stolen")),
-                Section::Chem => tx.with(|t| t.s("Probably Stolen · 화학 계산기 + 공정", "Probably Stolen · Chemistry calculator + process")),
-                Section::Brew => tx.with(|t| t.s("Probably Stolen · 양조 레시피", "Probably Stolen · Brewing recipes")),
-                Section::Grow => tx.with(|t| t.s("Probably Stolen · 수경 재배", "Probably Stolen · Hydroponics")),
-                Section::Junk => tx.with(|t| t.s("Probably Stolen · 고물상", "Probably Stolen · Junker")),
-                Section::Aqua => tx.with(|t| t.s("Probably Stolen · 양식업자", "Probably Stolen · Aquafarmer")),
-                Section::Rat => tx.with(|t| t.s("Probably Stolen · 쥐 사육사", "Probably Stolen · Rat Wrangler")),
-                Section::Gun => tx.with(|t| t.s("Probably Stolen · 총기공", "Probably Stolen · Gunsmith")),
-            };
-            doc.set_title(&title);
         }
     });
 
@@ -276,10 +400,12 @@ fn App() -> impl IntoView {
                 </div>
                 <div class="home-hero-veil" aria-hidden="true"></div>
                 <div class="home-hero-copy">
-                    <picture>
-                        <source srcset="game/logo.webp" type="image/webp" />
-                        <img class="home-logo" src="game/logo.png" width="220" height="215" alt="Probably Stolen" decoding="async" fetchpriority="high" />
-                    </picture>
+                    <h1 class="home-logo-wrap">
+                        <picture>
+                            <source srcset="game/logo.webp" type="image/webp" />
+                            <img class="home-logo" src="game/logo.png" width="220" height="215" alt="Probably Stolen" decoding="async" fetchpriority="high" />
+                        </picture>
+                    </h1>
                     <p class="sub">{move || tx.with(|t| t.s(
                         "화학·양조·수경 계산과 고물·양식·쥐·총기 단계 가이드를 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
                         "Calculators for chemistry, brewing and hydroponics, plus step guides for junker, aquafarmer, rat wrangler and gunsmith. Open one with a button, and come back with the menu above.",
@@ -368,9 +494,20 @@ fn App() -> impl IntoView {
                     </div>
                 </div>
             </header>
+            <footer class="site-foot">
+                <p class="site-foot-name">"Probably Stolen"</p>
+                <p>{move || tx.with(|t| t.s(
+                    "팬이 만든 계산기입니다. 화학, 양조, 수경의 넣을 양과 고물상, 양식, 쥐, 총기공의 단계 가이드를 모았습니다. 공식 사이트가 아닙니다. 수치는 2026년 12월 3일 위키 기준이며, 게임 패치로 달라질 수 있습니다.",
+                    "A fan-made calculator. It gathers the amounts for chemistry, brewing and hydroponics, and the step guides for junker, aquafarmer, rat wrangler and gunsmith. This is not an official site. Figures follow the wiki as of 3 December 2026 and can change with a game patch.",
+                ))}</p>
+                <p class="site-foot-copy">{move || tx.with(|t| t.s(
+                    "© Questing Goose Studio. Probably Stolen의 이름, 스프라이트, 그림에 대한 권리는 원작자에게 있습니다. 이 페이지는 그 자산을 팬 도구로만 보여 줍니다.",
+                    "© Questing Goose Studio. The name Probably Stolen, its sprites and its pictures stay with their owners. This page only shows those assets as a fan tool.",
+                ))}</p>
+            </footer>
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Chem { "block" } else { "none" }>
+        <div class="page page-chem" style:display=move || if section.get() == Section::Chem { "block" } else { "none" }>
         {move || seen_chem.get().then(|| view! {
         <header>
             <div class="title-row">
@@ -442,27 +579,27 @@ fn App() -> impl IntoView {
         })}
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Brew { "block" } else { "none" }>
+        <div class="page page-brew" style:display=move || if section.get() == Section::Brew { "block" } else { "none" }>
             {move || seen_brew.get().then(|| view! { <BrewPage/> })}
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Grow { "block" } else { "none" }>
+        <div class="page page-grow" style:display=move || if section.get() == Section::Grow { "block" } else { "none" }>
             {move || seen_grow.get().then(|| view! { <GrowPage/> })}
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Junk { "block" } else { "none" }>
+        <div class="page page-junk" style:display=move || if section.get() == Section::Junk { "block" } else { "none" }>
             {move || seen_junk.get().then(|| view! { <JunkPage/> })}
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Aqua { "block" } else { "none" }>
+        <div class="page page-aqua" style:display=move || if section.get() == Section::Aqua { "block" } else { "none" }>
             {move || seen_aqua.get().then(|| view! { <AquaPage/> })}
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Rat { "block" } else { "none" }>
+        <div class="page page-rat" style:display=move || if section.get() == Section::Rat { "block" } else { "none" }>
             {move || seen_rat.get().then(|| view! { <RatPage/> })}
         </div>
 
-        <div class="page" style:display=move || if section.get() == Section::Gun { "block" } else { "none" }>
+        <div class="page page-gun" style:display=move || if section.get() == Section::Gun { "block" } else { "none" }>
             {move || seen_gun.get().then(|| view! { <GunPage/> })}
         </div>
         <AdBanner/>
@@ -739,7 +876,7 @@ fn CheckRow(
                     <SpriteBench pics=bench />
                 </button>
             </div>
-            <div class="station-detail">
+            <div class="station-detail" on:click=move |ev| { ev.stop_propagation(); toggle(); }>
                 <div class="detail-inner">
                     <p class="detail">{move || marked_text(detail.get())}</p>
                 </div>
@@ -852,7 +989,7 @@ fn StepSlot(
                         <SpriteBench pics=bench />
                     </button>
                 </div>
-                <div class="station-detail">
+                <div class="station-detail" on:click=move |ev| { ev.stop_propagation(); toggle(); }>
                     <div class="detail-inner">
                         <p class="detail">{move || marked_text(detail.get())}</p>
                     </div>

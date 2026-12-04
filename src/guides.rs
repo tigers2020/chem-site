@@ -491,7 +491,7 @@ fn GuideShell(
                                     <SpriteBench pics=bench />
                                 </button>
                             </div>
-                            <div class="station-detail">
+                            <div class="station-detail" on:click=move |ev| { ev.stop_propagation(); toggle(); }>
                                 <div class="detail-inner">
                                     <p class="detail">{move || tx.with(|t| detail(t))}</p>
                                 </div>
