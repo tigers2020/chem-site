@@ -4,9 +4,8 @@ mod i18n;
 
 use calc::*;
 use guides::{AquaPage, GunPage, JunkPage, RatPage};
-use i18n::{decode_overrides, encode_overrides, Lang, Tx, TERMS};
+use i18n::{decode_overrides, encode_overrides, Lang, Tx};
 use leptos::prelude::*;
-use std::collections::BTreeMap;
 
 fn main() {
     console_error_panic_hook::set_once();
@@ -315,7 +314,7 @@ fn App() -> impl IntoView {
             <Pane idx=2 tab=tab seen=seen[2]><CafPage equip=equip /></Pane>
             <Pane idx=3 tab=tab seen=seen[3]><NomPage equip=equip /></Pane>
             <Pane idx=4 tab=tab seen=seen[4]><PhantaPage equip=equip /></Pane>
-            <Pane idx=5 tab=tab seen=seen[5]><HelpPage over=over /></Pane>
+            <Pane idx=5 tab=tab seen=seen[5]><HelpPage /></Pane>
         </main>
 
         <details class="fold note-fold">
@@ -836,10 +835,10 @@ const CHEM_CARDS: &[(&str, TxText, TxText, TxText)] = &[
     (
         "game/medical.png",
         |t| t.s("도움말", "Help"),
-        |t| t.s("용어 · 실측 넣는 법", "Terms · measured values"),
+        |t| t.s("팁 · 실측 넣는 법", "Tips · measured values"),
         |t| t.s(
-            "언어별 용어 표기와 스캐너 실측값을 계산에 넣는 방법을 모았습니다.",
-            "Term labels by language and how to feed scanner measurements into the calculator.",
+            "모듈 순서, 온도, 스캐너 실측값을 계산에 넣는 방법을 모았습니다.",
+            "Module order, temperatures, and how to feed scanner measurements into the calculator.",
         ),
     ),
 ];
@@ -968,10 +967,10 @@ fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) ->
     let active = Signal::derive(move || chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r))));
     view! {
         <section class="panel fish-roster">
-            <h3>{move || tx.with(|t| t.s("효모 · 올려서 상세", "Yeast · hover for details"))}</h3>
+            <h3>{move || tx.with(|t| t.s("효모 · 클릭해서 보기", "Yeast · click to view"))}</h3>
             <p class="panel-help">{move || tx.with(|t| t.s(
-                "아이콘을 고르면 위 계산 보드가 그 효모로 바뀌고, 아래에 가격·힘·주의가 나옵니다.",
-                "Pick an icon to drive the board above — price, power and notes sit in the panel below.",
+                "아이콘을 클릭하면 아래 한 칸에 결과·요령·점수 설명이 같이 나옵니다.",
+                "Click an icon — results, tips and score rules share one panel below.",
             ))}</p>
             <div class="fish-grid" role="list">
                 {(0..5).map(|i| {
@@ -982,8 +981,6 @@ fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) ->
                             class="fish-item"
                             class:on=move || active.get() == i
                             role="listitem"
-                            on:mouseenter=move |_| chosen.set(Some(i))
-                            on:focus=move |_| chosen.set(Some(i))
                             on:click=move |_| chosen.set(Some(i))
                         >
                             <img class="px fish-ico" src=icon width="88" height="50" alt="" />
@@ -998,38 +995,66 @@ fn BrewYeastRoster(chosen: RwSignal<Option<usize>>, rows: Memo<Vec<BrewOut>>) ->
                 {move || {
                     let i = active.get().min(4);
                     let (icon, tag, notes) = BREW_YEAST_META[i];
+                    let best = rows.with(|r| best_brew(r));
                     view! {
-                        <div class="fish-detail-inner">
+                        <div class="fish-detail-inner grow-unified">
                             <div class="fish-pop-head">
                                 <img class="px" src=icon width="112" height="63" alt="" />
                                 <div>
                                     <b>{move || tx.with(|t| yeast_name(t, i))}</b>
                                     <span>{move || tx.with(|t| tag(t))}</span>
+                                    <span class="fish-pop-sub">{move || tx.with(|t| rows.with(|r| brew_note(t, &r[i], i == best)))}</span>
                                 </div>
                             </div>
-                            <p class="fish-pop-line">{move || tx.with(|t| {
-                                let g = rows.with(|r| wine_grade_name(t, &r[i]));
-                                let p = rows.with(|r| brew_money(&r[i], r[i].profit));
-                                t.s(&format!("지금 입력 기준 등급 {g} · 예상 이익 {p}"), &format!("With current inputs: grade {g} · expected profit {p}"))
-                            })}</p>
-                            <div class="fish-feeds">
-                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("관련", "Related"))}</span>
-                                <div class="fish-feed-row">
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/brew-berry.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.t("wine_berry"))}</span>
-                                    </span>
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/brew-agewell.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.t("agewell"))}</span>
-                                    </span>
-                                    <span class="fish-feed">
-                                        <img class="px" src="game/alcohol.png" width="36" height="28" alt="" />
-                                        <span>{move || tx.with(|t| t.s("와인", "Wine"))}</span>
-                                    </span>
+                            <dl class="metrics grow-metrics">
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("예상 이익", "Expected profit"))}</dt>
+                                    <dd><b class="live">{move || rows.with(|r| brew_money(&r[i], r[i].profit))}</b></dd>
                                 </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("등급", "Grade"))}</dt>
+                                    <dd>{move || tx.with(|t| rows.with(|r| wine_grade_name(t, &r[i])))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("하룻밤", "Per night"))}</dt>
+                                    <dd>{move || rows.with(|r| brew_money(&r[i], r[i].per_night))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("발효", "Ferment"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].started { format!("{}n", r[i].nights) } else { "—".into() })}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("점수", "Score"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].started { r[i].score.to_string() } else { "—".into() })}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("숙성", "Aging"))}</dt>
+                                    <dd>{move || rows.with(|r| if r[i].started { r[i].age_steps.to_string() } else { "—".into() })}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("판매", "Sale"))}</dt>
+                                    <dd>{move || rows.with(|r| brew_money(&r[i], r[i].revenue))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("재료", "Ingredients"))}</dt>
+                                    <dd>{move || rows.with(|r| brew_money(&r[i], r[i].berry_cost + r[i].yeast_cost))}</dd>
+                                </div>
+                                <div>
+                                    <dt>{move || tx.with(|t| t.s("전력비", "Power bill"))}</dt>
+                                    <dd>{move || rows.with(|r| brew_money(&r[i], r[i].power_cost))}</dd>
+                                </div>
+                            </dl>
+                            <div class="notes grow-notes">
+                                <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                                <p>{move || tx.with(|t| t.s(
+                                    "이익 = 판매 기본값 − 베리 14 cr×줌 − 효모값 − 전력비. 효모 10 / 슈퍼 20 / 리액터 0. 물·빈 병·기계값은 빼지 않습니다.",
+                                    "Profit = sale base − 14 cr per handful − yeast − power. Yeast 10 / super 20 / reactor 0. Water, empty bottle and machine prices stay out.",
+                                ))}</p>
+                                <p>{move || tx.with(|t| t.s(
+                                    "점수: 줌(작음+2·보통+1·덜/과익 0·곰팡이−1, 2줌↑ +1) + 효모 +1 + 물(순수/고품질+1 … 거터−3). 6+=마스터, 5=리저브, 3–4=프로덕션.",
+                                    "Score: handfuls (small +2, normal +1, under/over 0, moldy −1, 2+ handfuls +1) + yeast +1 + water (pure/high +1 … gutter −3). 6+=Master, 5=Reserve, 3–4=Production.",
+                                ))}</p>
                             </div>
-                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
                         </div>
                     }
                 }}
@@ -1260,94 +1285,12 @@ fn BrewPage() -> impl IntoView {
             </div>
         </header>
         <div class="product brew">
-            <section class="board">
-                <header class="board-head">
-                    <div class="board-title">
-                        <img class="px board-ico berry" src="game/wine-berry.png" width="48" height="48" alt="" />
-                        <h2>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            tx.with(|t| yeast_name(t, i))
-                        }}</h2>
-                    </div>
-                    <p class="board-note">{move || {
-                        let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                        let best = rows.with(|r| best_brew(r));
-                        tx.with(|t| rows.with(|r| brew_note(t, &r[i], i == best)))
-                    }}</p>
-                </header>
-                <dl class="metrics">
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("예상 이익", "Expected profit"))}</dt>
-                        <dd><b class="live">{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| brew_money(&r[i], r[i].profit))
-                        }}</b></dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("등급", "Grade"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            tx.with(|t| rows.with(|r| wine_grade_name(t, &r[i])))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("하룻밤", "Per night"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| brew_money(&r[i], r[i].per_night))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("발효", "Ferment"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| if r[i].started { format!("{}n", r[i].nights) } else { "—".into() })
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("점수", "Score"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| if r[i].started { r[i].score.to_string() } else { "—".into() })
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("숙성", "Aging"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| if r[i].started { r[i].age_steps.to_string() } else { "—".into() })
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("판매", "Sale"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| brew_money(&r[i], r[i].revenue))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("재료", "Ingredients"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| brew_money(&r[i], r[i].berry_cost + r[i].yeast_cost))
-                        }}</dd>
-                    </div>
-                    <div>
-                        <dt>{move || tx.with(|t| t.s("전력비", "Power bill"))}</dt>
-                        <dd>{move || {
-                            let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
-                            rows.with(|r| brew_money(&r[i], r[i].power_cost))
-                        }}</dd>
-                    </div>
-                </dl>
-            </section>
-
             <BrewYeastRoster chosen=chosen rows=rows />
 
             <section class="panel">
-                <h3>{move || tx.with(|t| t.s("재료", "Batch"))}</h3>
+                <h3>{move || tx.with(|t| t.s("설정", "Settings"))}</h3>
                 <p class="panel-help">{move || tx.with(|t| t.s(
-                    "확대경으로 상태를 본 뒤 병에 넣고, 749 mL 이상이 되도록 물을 채웁니다. 물 배급 한 통은 750 mL입니다.",
+                    "확대경으로 베리 상태를 본 뒤 병에 넣고, 749 mL 이상이 되도록 물을 채웁니다. 물 배급 한 통은 750 mL입니다.",
                     "Check berries with a magnifying glass, put them in the bottle, and fill to at least 749 mL. One water ration is 750 mL.",
                 ))}</p>
                 <div class="fields">
@@ -1357,6 +1300,12 @@ fn BrewPage() -> impl IntoView {
                     <Field label=|t| t.s("곰팡이", "Moldy") value=moldy unit=handful max=40.0 />
                     <Field label=|t| t.s("병 수", "Bottles") value=bottles unit=none_unit max=24.0 hint=|t| t.s("같은 재료로 나란히 담그면 판매와 재료값이 그 배수입니다.", "Parallel bottles multiply the sale and the ingredient cost.") />
                     <Field label=|t| t.s("숙성", "Aging") value=age_nights unit=nights_unit max=365.0 hint=hint_age />
+                    <Field label=|t| t.t("agewell") value=racks unit=none_unit max=9.0 hint=hint_rack />
+                    <Field label=|t| t.s("에이지웰 품질", "AgeWell quality") value=age_qual unit=pct min=-400.0 max=800.0 signed=true hint=|t| t.s("125마다 하룻밤에 숙성이 1단 더 붙습니다.", "Each 125 adds one more aging step per night.") />
+                    <Field label=|t| t.s("에이지웰 성능", "AgeWell performance") value=age_perf unit=pct min=-400.0 max=800.0 signed=true />
+                    <Field label=|t| t.s("에이지웰 효능", "AgeWell efficiency") value=age_eff unit=pct min=-400.0 max=800.0 signed=true hint=|t| t.s("성능과 효능이 기본 24 kJ를 줄입니다. 최소 1 kJ.", "Performance and efficiency cut the 24 kJ base. The floor is 1 kJ.") />
+                    <Field label=|t| t.s("전력 단가", "Power price") value=power_cr unit=cr_unit max=20.0 hint=|t| t.s("전류 변환기 기본 1.5. 발효 자체는 전력을 쓰지 않습니다.", "A current converter starts at 1.5. Fermentation itself uses no power.") />
+                    <Field label=|t| t.s("합성 효모 가격", "Synthetic yeast price") value=synthetic_cr unit=cr_only max=500.0 hint=hint_synth />
                 </div>
                 <div class="segment water" role="list">
                     {["pure", "high", "base", "ghost", "rust", "gutter"].into_iter().map(|code| {
@@ -1378,44 +1327,6 @@ fn BrewPage() -> impl IntoView {
                     }).collect_view()}
                 </div>
             </section>
-
-            <details class="fold">
-                <summary>{move || tx.with(|t| t.s("에이지웰과 단가", "AgeWell and prices"))}</summary>
-                <div class="fields">
-                    <Field label=|t| t.t("agewell") value=racks unit=none_unit max=9.0 hint=hint_rack />
-                    <Field label=|t| t.s("에이지웰 품질", "AgeWell quality") value=age_qual unit=pct min=-400.0 max=800.0 signed=true hint=|t| t.s("125마다 하룻밤에 숙성이 1단 더 붙습니다.", "Each 125 adds one more aging step per night.") />
-                    <Field label=|t| t.s("에이지웰 성능", "AgeWell performance") value=age_perf unit=pct min=-400.0 max=800.0 signed=true />
-                    <Field label=|t| t.s("에이지웰 효능", "AgeWell efficiency") value=age_eff unit=pct min=-400.0 max=800.0 signed=true hint=|t| t.s("성능과 효능이 기본 24 kJ를 줄입니다. 최소 1 kJ.", "Performance and efficiency cut the 24 kJ base. The floor is 1 kJ.") />
-                    <Field label=|t| t.s("전력 단가", "Power price") value=power_cr unit=cr_unit max=20.0 hint=|t| t.s("전류 변환기 기본 1.5. 발효 자체는 전력을 쓰지 않습니다.", "A current converter starts at 1.5. Fermentation itself uses no power.") />
-                    <Field label=|t| t.s("합성 효모 가격", "Synthetic yeast price") value=synthetic_cr unit=cr_only max=500.0 hint=hint_synth />
-                </div>
-            </details>
-
-            <details class="fold">
-                <summary>{move || tx.with(|t| t.s("점수가 바뀌는 이유", "Why the score changes"))}</summary>
-                <div class="notes">
-                    <p>{move || tx.with(|t| t.s(
-                        "예상 이익 = 판매 기본값 − 베리 14 cr × 줌 − 효모값 − 전력비. 효모는 10 cr, 슈퍼 효모는 20 cr, 바이오리액터는 돌려받으므로 0입니다.",
-                        "Expected profit is the sale's base value, minus 14 cr per handful, the yeast, and the power bill. Yeast is 10 cr, super yeast is 20 cr, and a bioreactor comes back so its cost is 0.",
-                    ))}</p>
-                    <p>{move || tx.with(|t| t.s(
-                        "물은 mL로만 필요하고 이익에서 빼지 않습니다. 빈 병 12 cr, 바이오리액터 250 cr, 에이지웰 350 cr도 빼지 않습니다.",
-                        "Water is only a volume and stays out of the profit. So do the empty bottle's 12 cr, the bioreactor's 250 cr and the AgeWell's 350 cr.",
-                    ))}</p>
-                    <p>{move || tx.with(|t| t.s(
-                        "베리 한 줌: 작음 +2, 보통 +1, 덜 익음·너무 익음 0, 곰팡이 -1. 두 줌 이상이면 +1. 효모가 있으면 +1입니다.",
-                        "Each handful: small +2, normal +1, underripe or overripe 0, moldy -1. Two handfuls or more add +1. Any yeast adds +1.",
-                    ))}</p>
-                    <p>{move || tx.with(|t| t.s(
-                        "물: 순수·고품질 +1, 기본 0, 고스트워터 -1, 러스트워터 -2, 거터플로 -3.",
-                        "Water: pure or high quality +1, base 0, ghostwater -1, rustwater -2, gutterflow -3.",
-                    ))}</p>
-                    <p>{move || tx.with(|t| t.s(
-                        "6 이상은 마스터(+75%), 5는 리저브(+50%), 3~4는 프로덕션(+25%), 2는 홈브루, 1은 버킷(-15%), 0 이하는 못 마십니다(-100%).",
-                        "6 or more is Master (+75%), 5 is Reserve (+50%), 3–4 is Production (+25%), 2 is Homebrew, 1 is Bucket (-15%), and 0 or less is undrinkable (-100%).",
-                    ))}</p>
-                </div>
-            </details>
         </div>
     }
 }
@@ -1885,11 +1796,8 @@ const MODULE_ORDER: &[(&str, &str, &str, (&str, &str), (&str, &str))] = &[
 ];
 
 #[component]
-fn HelpPage(over: RwSignal<BTreeMap<String, String>>) -> impl IntoView {
+fn HelpPage() -> impl IntoView {
     let tx = use_tx();
-    // 용어 사전 입력칸은 언어가 바뀔 때만 다시 그린다 (입력 중 포커스 유지)
-    let lang = Memo::new(move |_| tx.with(|t| t.lang));
-    let reset_key = RwSignal::new(0u32);
 
     let section = |title: TxText, items: Vec<TxText>| {
         view! {
@@ -1905,12 +1813,12 @@ fn HelpPage(over: RwSignal<BTreeMap<String, String>>) -> impl IntoView {
             <div class="product-head"><h2>{move || tx.with(|t| t.s("도움말 · 팁", "Help · tips"))}</h2></div>
 
             {section(|t| t.s("사용법", "How to use"), vec![
-                |t| t.s("맨 위에서 장비 모듈 수를 맞추면 모든 탭에 적용됩니다.", "Set your module counts at the top; every tab uses them."),
-                |t| t.s("제품 탭에서 원료 개수를 넣으면 넣을 양과 공정 순서가 함께 바뀝니다. 단계를 끝낼 때마다 체크하세요.", "On a product tab, enter your ingredient count; amounts and steps update together. Tick each step as you finish it."),
+                |t| t.s("맨 위에서 장비 모듈 수를 맞추면 모든 제품에 적용됩니다.", "Set your module counts at the top; every product uses them."),
+                |t| t.s("제품 아이콘을 클릭한 뒤 원료 개수를 넣으면 넣을 양과 공정 순서가 함께 바뀝니다. 단계를 끝낼 때마다 체크하세요.", "Click a product icon, enter your ingredient count; amounts and steps update together. Tick each step as you finish it."),
                 |t| tr!(t, "블렌딩 후 {}의 '{}' 줄 값을 '실측'에 넣으면 추정 대신 그 값으로 계산합니다. 용기 총량을 넣으면 안 됩니다.", "After blending, enter the '{}' line from the {} as 'Measured'. Don't enter the container total.",
                     if t.ko() { t.t("scanner") } else { t.t("mush") }, if t.ko() { t.t("mush") } else { t.t("scanner") }),
                 |t| t.s("숫자 칸은 소수점(. 또는 ,)을 그대로 칠 수 있고, 클릭하면 기존 값이 전체 선택됩니다. 숫자로 읽을 수 없으면 테두리가 빨갛게 바뀝니다.", "Number fields accept a decimal point (. or ,); clicking selects the old value. A red border means it can't be read as a number."),
-                |t| t.s("오른쪽 위 Language에서 한국어(한글 패치 용어)와 English(게임 원문 용어)를 바꿀 수 있습니다.", "Use Language (top right) to switch between Korean (Korean patch terms) and English (original game terms)."),
+                |t| t.s("오른쪽 위 Language에서 표시 언어를 바꿉니다.", "Use Language (top right) to change the display language."),
             ])}
 
             <section class="help-sec">
@@ -1965,38 +1873,6 @@ fn HelpPage(over: RwSignal<BTreeMap<String, String>>) -> impl IntoView {
                 |t| tr!(t, "{}은 120~129°C로 맞추세요. {} 모듈이 1개 이상 필요합니다.", "Hold {} at 120–129°C. The {} needs at least 1 module.", t.t("phanta_pill"), t.t("heating_plate")),
                 |t| tr!(t, "{}은 55°C, {}은 60°C, {}은 70°C, {}은 100°C부터 상합니다.", "{} breaks from 55°C, {} from 60°C, {} from 70°C, and {} from 100°C.", t.t("lipobond"), t.t("dream_extract"), t.t("microbes"), t.t("water")),
             ])}
-
-            <section class="help-sec">
-                <h3>{move || tx.with(|t| t.s("용어 사전 (한글 패치 표기 맞추기)", "Glossary (match your Korean patch)"))}</h3>
-                <p class="note">{move || tx.with(|t| t.s(
-                    "한글 표기 기본값은 추정 번역입니다. 사용 중인 한글 패치와 다르면 칸을 게임에 보이는 그대로 고치세요 — 화면 전체에 바로 반영되고 이 브라우저에 저장됩니다. 비우면 기본값으로 돌아갑니다.",
-                    "Korean defaults are estimated translations. If your Korean patch differs, edit the field to match the game — it applies everywhere immediately and is saved in this browser. Leave empty to use the default.",
-                ))}</p>
-                <button class="reset" on:click=move |_| { over.set(BTreeMap::new()); reset_key.update(|k| *k += 1); }>
-                    {move || tx.with(|t| t.s("한글 표기 전부 기본값으로", "Reset all Korean terms"))}
-                </button>
-                <div>
-                    {move || {
-                        let _ = (lang.get(), reset_key.get());
-                        let cur = over.get_untracked();
-                        TERMS.iter().map(|&(key, en, ko)| {
-                            let init = cur.get(key).cloned().unwrap_or_default();
-                            view! {
-                                <div class="term-row">
-                                    <span>{en}</span>
-                                    <input type="text" class="term-input" placeholder=ko value=init
-                                        on:input=move |ev| {
-                                            let v = event_target_value(&ev);
-                                            over.update(|m| {
-                                                if v.trim().is_empty() { m.remove(key); } else { m.insert(key.to_string(), v); }
-                                            });
-                                        } />
-                                </div>
-                            }
-                        }).collect_view()
-                    }}
-                </div>
-            </section>
 
             {section(|t| t.s("출처", "Sources"), vec![
                 |_| "probablystolen.wiki.gg/wiki/Chemistry".into(),
