@@ -476,12 +476,52 @@ ol.steps .detail b.live {
 }
 ol.steps li.now .body b { font-size: 22px; }
 ol.steps .detail { color: var(--text); font-size: 16px; white-space: pre-line; }
+ol.steps .body { flex: 1; min-width: 0; }
+ol.steps .step-line { display: flex; gap: 12px; align-items: flex-start; }
+ol.steps .step-copy { flex: 1; min-width: 0; }
+ol.steps .step-macs {
+  display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto;
+  justify-content: flex-end; max-width: 220px; min-width: 0;
+}
+ol.steps .step-mac {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  width: 64px; min-width: 64px; max-width: 64px; flex: 0 0 64px;
+}
+ol.steps .step-mac img {
+  width: 40px; height: 32px; object-fit: contain;
+  background: var(--slot); border: 1px solid var(--line); padding: 2px;
+}
+ol.steps .step-mac-name {
+  width: 64px; max-height: 2.4em; color: var(--cyan);
+  font-family: var(--ui); font-size: 10px; line-height: 1.15; text-align: center;
+  -webkit-font-smoothing: none; white-space: normal; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+ol.steps .step-mats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+@media (max-width: 640px) {
+  ol.steps .step-line { flex-direction: column; align-items: stretch; }
+  ol.steps .step-macs { max-width: none; justify-content: flex-start; }
+}
+ol.steps .step-mat {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--slot);
+  padding: 2px 8px 2px 4px; font-size: 13px;
+}
+ol.steps .step-mat img { width: 28px; height: 22px; object-fit: contain; }
+ol.steps .mat-name { color: var(--text); }
+ol.steps .mat-amt { color: var(--mint); }
+ol.steps .mat-amt b.live { font-size: 13px; }
 ol.steps li.group > label { padding-bottom: 4px; }
 ol.steps ol.sub { margin: 0 10px 8px 28px; }
 ol.steps ol.sub .body b { font-size: 16px; }
 ol.steps li.done .num { background: #2a3338; color: var(--muted); border-color: var(--line); }
 ol.steps li.done .body b, ol.steps li.done .detail { color: var(--muted); }
 ol.steps li.done .detail { text-decoration: line-through; }
+ol.steps li.done .step-mac { opacity: 0.45; }
+ol.steps li.done .step-mac-name,
+ol.steps li.done .step-mat,
+ol.steps li.done .mat-name,
+ol.steps li.done .mat-amt { color: var(--muted); }
 ol.steps li.done .detail b.live { background: #3c4a50; color: var(--muted); font-size: 16px; }
 
 .temp { display: inline; margin-left: 8px; color: #f0d78c; font-family: var(--ui); font-size: 14px; font-weight: 400; background: transparent; border: 0; padding: 0; -webkit-font-smoothing: none; }

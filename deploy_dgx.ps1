@@ -1,7 +1,7 @@
 ﻿# chem-site 를 DGX Spark 로 배포 (Windows PC 에서 실행)
 #   1) 릴리스 빌드 → dist_release\
 #   2) ~/.ssh/config 의 호스트 중 DGX Spark(aarch64 + GB10) 를 찾음  (또는 deploy_dgx.bat <별칭>)
-#   3) scp 로 dist + server.py + install.sh 복사
+#   3) 프로젝트를 ~/00-workspace/chem-site 로 옮긴 뒤 dist + server.py + install.sh 복사
 #   4) DGX 에서 install.sh 실행 → systemd --user 서비스 등록 + linger(재부팅 후 자동 시작)
 #   5) PC 에서 접속 확인
 param([string]$HostAlias = "")
@@ -58,16 +58,39 @@ if (-not $HostAlias) { Fail "SSH 키 접속 실패: $($tried -join ', ') — NVI
 Write-Host "대상: $HostAlias"
 
 Step '3/5 파일 복사'
-& $ssh @opts $HostAlias "mkdir -p ~/chem-site && rm -rf ~/chem-site/dist_new"
-& $scp -q -r -o BatchMode=yes (Join-Path $root 'dist_release') "${HostAlias}:chem-site/dist_new"
+# 프로젝트는 홈 루트가 아니라 ~/00-workspace/chem-site 에 둔다.
+# 예전에 ~/chem-site 또는 홈 디렉터리 자체에 풀어 둔 체크아웃이 있으면 먼저 옮긴다.
+$migrate = @'
+set -eu
+mkdir -p "$HOME/00-workspace"
+if [ -d "$HOME/chem-site" ] && [ ! -e "$HOME/00-workspace/chem-site" ]; then
+  mv "$HOME/chem-site" "$HOME/00-workspace/chem-site"
+fi
+top=$(git -C "$HOME" rev-parse --show-toplevel 2>/dev/null || true)
+origin=$(git -C "$HOME" remote get-url origin 2>/dev/null || true)
+if [ "$top" = "$HOME" ] && printf '%s' "$origin" | grep -q 'chem-site'; then
+  dest="$HOME/00-workspace/chem-site"
+  mkdir -p "$dest"
+  git -C "$HOME" ls-files -z | while IFS= read -r -d '' f; do
+    mkdir -p "$dest/$(dirname "$f")"
+    if [ -e "$HOME/$f" ]; then mv "$HOME/$f" "$dest/$f"; fi
+  done
+  if [ -d "$HOME/.git" ] && [ ! -e "$dest/.git" ]; then mv "$HOME/.git" "$dest/.git"; fi
+fi
+mkdir -p "$HOME/00-workspace/chem-site"
+rm -rf "$HOME/00-workspace/chem-site/dist_new"
+'@
+& $ssh @opts $HostAlias $migrate
+if ($LASTEXITCODE -ne 0) { Fail "move into ~/00-workspace/chem-site" }
+& $scp -q -r -o BatchMode=yes (Join-Path $root 'dist_release') "${HostAlias}:00-workspace/chem-site/dist_new"
 if ($LASTEXITCODE -ne 0) { Fail "scp dist" }
-& $scp -q -o BatchMode=yes (Join-Path $root 'dgx\server.py') (Join-Path $root 'dgx\install.sh') "${HostAlias}:chem-site/"
+& $scp -q -o BatchMode=yes (Join-Path $root 'dgx\server.py') (Join-Path $root 'dgx\install.sh') "${HostAlias}:00-workspace/chem-site/"
 if ($LASTEXITCODE -ne 0) { Fail "scp scripts" }
-& $ssh @opts $HostAlias "cd ~/chem-site && rm -rf dist && mv dist_new dist && chmod +x install.sh server.py && ls dist"
+& $ssh @opts $HostAlias "cd ~/00-workspace/chem-site && rm -rf dist && mv dist_new dist && chmod +x install.sh server.py && ls dist"
 
 Step '4/5 서비스 등록 (sudo 비밀번호를 물으면 이 창에 입력)'
-& $ssh -t $HostAlias "bash ~/chem-site/install.sh"
-$res = & $ssh @opts $HostAlias "cat ~/chem-site/deploy_result.txt" 2>$null
+& $ssh -t $HostAlias "bash ~/00-workspace/chem-site/install.sh"
+$res = & $ssh @opts $HostAlias "cat ~/00-workspace/chem-site/deploy_result.txt" 2>$null
 $res | ForEach-Object { Write-Host "  $_" }
 if (-not ($res -match 'DEPLOY_OK')) { Fail "install.sh (위 결과 참고)" }
 $port = (($res | Where-Object { $_ -like 'PORT=*' }) -replace 'PORT=', '').Trim()
