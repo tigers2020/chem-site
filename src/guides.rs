@@ -469,6 +469,232 @@ fn GuideShell(
     }
 }
 
+struct JunkCard {
+    icon: &'static str,
+    name: TxText,
+    tag: TxText,
+    items: &'static [FeedIcon],
+    line: TxText,
+    notes: TxText,
+}
+
+const JUNK_FLASH: FeedIcon = FeedIcon {
+    src: "game/junk-flashlight.png",
+    label: |t| t.s("Flashlight", "Flashlight"),
+};
+const JUNK_SCAN: FeedIcon = FeedIcon {
+    src: "game/junk-scanner.png",
+    label: |t| t.s("Scav Scanner", "Scav Scanner"),
+};
+const JUNK_PLASMA: FeedIcon = FeedIcon {
+    src: "game/junk-plasma.png",
+    label: |t| t.s("Plasma Cutter", "Plasma Cutter"),
+};
+const JUNK_WIRECUT: FeedIcon = FeedIcon {
+    src: "game/junk-wirecutter.png",
+    label: |t| t.s("Wire Cutter", "Wire Cutter"),
+};
+const JUNK_DRIVER: FeedIcon = FeedIcon {
+    src: "game/junk-screwdriver.png",
+    label: |t| t.s("Screwdriver", "Screwdriver"),
+};
+const JUNK_CROW: FeedIcon = FeedIcon {
+    src: "game/junk-crowbar.png",
+    label: |t| t.s("Crowbar", "Crowbar"),
+};
+const JUNK_SCRAP: FeedIcon = FeedIcon {
+    src: "game/junk-scrap.png",
+    label: |t| t.s("Scrap Metal", "Scrap Metal"),
+};
+const JUNK_INGOT: FeedIcon = FeedIcon {
+    src: "game/junk-ingot.png",
+    label: |t| t.s("Metal Ingot", "Metal Ingot"),
+};
+const JUNK_FURNACE: FeedIcon = FeedIcon {
+    src: "game/junk-furnace.png",
+    label: |t| t.s("Furnace", "Furnace"),
+};
+const JUNK_FLUX: FeedIcon = FeedIcon {
+    src: "game/junk-flux.png",
+    label: |t| t.s("Flux", "Flux"),
+};
+const JUNK_ELEC: FeedIcon = FeedIcon {
+    src: "game/junk-electronics.png",
+    label: |t| t.s("Electronic Parts", "Electronic Parts"),
+};
+const JUNK_TOOLBOX: FeedIcon = FeedIcon {
+    src: "game/junk-toolbox.png",
+    label: |t| t.s("Toolbox", "Toolbox"),
+};
+const JUNK_WIRE: FeedIcon = FeedIcon {
+    src: "game/junk-wire.png",
+    label: |t| t.s("Wire", "Wire"),
+};
+
+const JUNK_CARDS: &[JunkCard] = &[
+    JunkCard {
+        icon: "game/junk-flashlight.png",
+        name: |t| t.s("플래시라이트", "Flashlight"),
+        tag: |t| t.s("부상 ↓50%", "Injury −50%"),
+        items: &[JUNK_FLASH, JUNK_TOOLBOX],
+        line: |t| t.s(
+            "덤프 수색 시 Minor/Major 부상 확률을 절반으로. 기본가 40 cr. Dr. Jackson 모듈 진열에 50%(미보유 시).",
+            "Halves Dumping Ground minor/major injury chances. Base 40 cr. Dr. Jackson modules stock: 50% if you don’t own one.",
+        ),
+        notes: |t| t.s(
+            "애프터아워 인벤(또는 Toolbox)에만 있으면 됩니다. Careful Scavenger면 부상이 없어 효과가 없습니다. 같은 도구 여러 개는 중첩 안 됩니다.",
+            "Just carry it after hours (Toolbox is fine). Useless with Careful Scavenger. Extra copies do not stack.",
+        ),
+    },
+    JunkCard {
+        icon: "game/junk-scanner.png",
+        name: |t| t.s("스캐브 스캐너", "Scav Scanner"),
+        tag: |t| t.s("더블 룻 · 금속탐지기", "Double loot · metal detector"),
+        items: &[JUNK_SCAN, JUNK_ELEC, JUNK_TOOLBOX],
+        line: |t| t.s(
+            "아이템 ID metal_scanner. 룻이 나온 수색에서 추가 1회 뽑기 확률(기본 ~15–20%). Electronic Parts로 +5%씩, 최대 100%.",
+            "Item ID metal_scanner. On a loot hit, chance of a second base-pool draw (~15–20% start). +5% per Electronic Parts, cap 100%.",
+        ),
+        notes: |t| t.s(
+            "Dr. Jackson에서 구매(미보유 시 50%). 부상/공수색에는 발동 안 함. 스캐너 1대만 유효. Toolbox 안에 넣어도 됩니다.",
+            "Buy from Dr. Jackson (50% if you lack one). No roll on injury/empty searches. Only one scanner counts. Fits in a Toolbox.",
+        ),
+    },
+    JunkCard {
+        icon: "game/junk-plasma.png",
+        name: |t| t.s("플라즈마 커터", "Plasma Cutter"),
+        tag: |t| t.s("스크랩 +10%", "Scrap +10%"),
+        items: &[JUNK_PLASMA, JUNK_SCRAP, JUNK_TOOLBOX],
+        line: |t| t.s(
+            "아이템 ID welder. 성공 수색마다 Scrap Metal 추가 10%. 기본가 80 cr. 고장 기계 해체에도 사용.",
+            "Item ID welder. +10% Scrap Metal on each successful search. Base 80 cr. Also cuts broken machines for scrap.",
+        ),
+        notes: |t| t.s(
+            "Screwdriver(+나사)·Wire Cutter(+전선)와 같은 방식으로 툴 보너스가 따로 굴러갑니다. Handy 시작 특성이면 Shabby 커터를 받습니다.",
+            "Separate from Screwdriver (+screws) and Wire Cutter (+wire) tool rolls. Handy start gives a Shabby cutter.",
+        ),
+    },
+    JunkCard {
+        icon: "game/junk-wirecutter.png",
+        name: |t| t.s("핸드 툴 세트", "Hand tool set"),
+        tag: |t| t.s("전선 · 나사 · 지렛대", "Wire · screws · crowbar"),
+        items: &[JUNK_WIRECUT, JUNK_DRIVER, JUNK_CROW],
+        line: |t| t.s(
+            "성공 수색 후 각 10%: Wire Cutter→Wire, Screwdriver→Metal Screws. Crowbar는 잔해/오프닝용.",
+            "After a loot hit, 10% each: Wire Cutter → Wire, Screwdriver → Metal Screws. Crowbar for debris/openings.",
+        ),
+        notes: |t| t.s(
+            "툴은 소모되지 않습니다(잔해 더미 Hoarder 루트 제외). Toolbox(4×3)에 넣어 애프터아워 자리를 아끼세요.",
+            "Tools are not consumed on normal scav (except Hoarder debris piles). Pack them in a Toolbox (4×3) to free bag space.",
+        ),
+    },
+    JunkCard {
+        icon: "game/junk-furnace.png",
+        name: |t| t.s("용광로", "Furnace"),
+        tag: |t| t.s("정크 · 제련", "Junk · smelt"),
+        items: &[JUNK_FURNACE, JUNK_SCRAP, JUNK_INGOT, JUNK_FLUX],
+        line: |t| t.s(
+            "Junk Processing 모듈: 6 Junk → 4 Scrap(제련 비운 밤만). 제련: Scrap/Ore ×2 → Ingot ×1. Blast 모듈이면 Scrap ×3 → Ingot ×2.",
+            "Junk Processing module: 6 Junk → 4 Scrap (only if smelting is empty). Smelt: Scrap/Ore ×2 → Ingot ×1. Blast: Scrap ×3 → Ingot ×2.",
+        ),
+        notes: |t| t.s(
+            "같은 밤엔 제련이 정크 처리보다 우선. Flux는 순도 업이 이득일 때만. 전원·출력 칸을 막지 마세요.",
+            "Smelting wins over junk processing the same night. Flux only when purity pays off. Keep power and output clear.",
+        ),
+    },
+    JunkCard {
+        icon: "game/junk-scrap.png",
+        name: |t| t.s("재료 루프", "Material loop"),
+        tag: |t| t.s("손님 · 덤프", "Buyers · dump"),
+        items: &[JUNK_SCRAP, JUNK_WIRE, JUNK_ELEC, JUNK_INGOT],
+        line: |t| t.s(
+            "하층 Junker: Scrap 3–4, Wire 2–3, Filament 2–3, Electronics 1–2. 인트로 2일차는 33% 도매.",
+            "Lower-Level Junkers: Scrap 3–4, Wire 2–3, Filament 2–3, Electronics 1–2. Day-2 intro visit is 33% wholesale.",
+        ),
+        notes: |t| t.s(
+            "덤프 기본 시도 5회/방문. 부상은 시도마다 증가(플래시로 절반). 잉곳·스크랩은 총기 인쇄/케이지 확장에도 씁니다.",
+            "Dump visits start at 5 attempts; injury odds climb each try (flashlight halves). Ingots/scrap also feed gun printing and cage expands.",
+        ),
+    },
+];
+
+#[component]
+fn JunkRoster() -> impl IntoView {
+    let tx = use_tx();
+    let active = RwSignal::new(0usize);
+    view! {
+        <section class="panel fish-roster">
+            <h3>{move || tx.with(|t| t.s("장비 · 올려서 상세", "Gear · hover for details"))}</h3>
+            <p class="panel-help">{move || tx.with(|t| t.s(
+                "아이콘에 마우스를 올리거나 탭/포커스하면, 아래 칸에 효과·재료·주의사항이 나옵니다.",
+                "Hover, tap or focus an icon — effects, materials and notes appear in the panel below.",
+            ))}</p>
+            <div class="fish-grid" role="list">
+                {JUNK_CARDS.iter().enumerate().map(|(i, card)| {
+                    let icon = card.icon;
+                    let name = card.name;
+                    let tag = card.tag;
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || active.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| active.set(i)
+                            on:focus=move |_| active.set(i)
+                            on:click=move |_| active.set(i)
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| tag(t))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = active.get().min(JUNK_CARDS.len().saturating_sub(1));
+                    let card = &JUNK_CARDS[i];
+                    let icon = card.icon;
+                    let name = card.name;
+                    let tag = card.tag;
+                    let line = card.line;
+                    let notes = card.notes;
+                    let items = card.items;
+                    view! {
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| name(t))}</b>
+                                    <span>{move || tx.with(|t| tag(t))}</span>
+                                </div>
+                            </div>
+                            <p class="fish-pop-line">{move || tx.with(|t| line(t))}</p>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("관련 아이템", "Related items"))}</span>
+                                <div class="fish-feed-row">
+                                    {items.iter().map(|f| {
+                                        let src = f.src;
+                                        let label = f.label;
+                                        view! {
+                                            <span class="fish-feed">
+                                                <img class="px" src=src width="36" height="28" alt="" />
+                                                <span>{move || tx.with(|t| label(t))}</span>
+                                            </span>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
+                        </div>
+                    }
+                }}
+            </div>
+        </section>
+    }
+}
+
 /// 고물상 / Junker · scavenger + furnace loop (specialization still WIP).
 #[component]
 pub fn JunkPage() -> impl IntoView {
@@ -502,10 +728,10 @@ pub fn JunkPage() -> impl IntoView {
             ),
         ),
         (
-            |t| t.s("덤핑 그라운드 수색", "Scavenge the Dumping Grounds"),
+            |t| t.s("덤프 툴 챙기고 수색", "Pack scav tools, then dump"),
             |t| t.s(
-                "영업 후 덤프를 수색하면 스크랩·정크가 나옵니다. Plasma Cutter·Scav Scanner를 가져가면 스크랩 확률이 크게 오릅니다.",
-                "After hours, search the Dumping Grounds for scrap and junk. Bring a Plasma Cutter and Scav Scanner to raise scrap odds a lot.",
+                "애프터아워에 Flashlight(부상↓)·Scav Scanner(더블 룻)·Plasma Cutter(+스크랩 10%)·Wire Cutter/Screwdriver를 Toolbox에 넣고 덤프를 도세요. 기본 시도 5회.",
+                "After hours, pack Flashlight (injury↓), Scav Scanner (double loot), Plasma Cutter (+10% scrap), Wire Cutter/Screwdriver in a Toolbox, then dump. Base 5 attempts.",
             ),
         ),
         (
@@ -522,29 +748,35 @@ pub fn JunkPage() -> impl IntoView {
             "Smelting and junk processing do not run the same night. Smelting wins.",
         ),
         |t| t.s(
+            "툴 보너스는 중첩 종류만 따로 굴러갑니다. 같은 Flashlight/Scanner를 여러 개 들고 있어도 한 번만 적용됩니다.",
+            "Different tool bonuses roll separately; duplicate Flashlights/Scanners still count once.",
+        ),
+        |t| t.s(
             "시작 직업 Junker(용광로·스캐빈저 평판·스캐 장비)는 로드맵상 추후 해금 예정입니다.",
             "The Junker start (furnace, scavenger rep, scav gear) is still marked Coming Soon on the roadmap.",
         ),
         |t| t.s(
-            "수치 출처: probablystolen.wiki.gg (Scrap Metal, Furnace Module), furnace/junk 가이드. 패치로 바뀔 수 있습니다.",
-            "Figures from probablystolen.wiki.gg (Scrap Metal, Furnace Module) and furnace/junk guides. Patches may change them.",
+            "수치 출처: wiki Flashlight / Scav Scanner / Plasma Cutter / Scrap Metal, scavenging 가이드. 패치로 바뀔 수 있습니다.",
+            "Figures from wiki Flashlight / Scav Scanner / Plasma Cutter / Scrap Metal and scavenging guides. Patches may change them.",
         ),
     ];
     view! {
         <GuideShell
             title=|t| t.s("고물상", "Junker")
             blurb=|t| t.s(
-                "고물·스크랩·용광로 루프입니다. 시작 직업 ‘Junker’는 아직 Coming Soon이지만, 스크랩 매입·정크 처리·제련은 지금도 됩니다.",
-                "Junk, scrap and furnace loop. The Junker start is still Coming Soon, but buying scrap, processing junk and smelting already work.",
+                "고물·스크랩·용광로 루프입니다. 시작 직업 ‘Junker’는 아직 Coming Soon이지만, 스크랩 매입·정크 처리·제련·덤프 툴은 지금도 됩니다.",
+                "Junk, scrap and furnace loop. The Junker start is still Coming Soon, but buying scrap, processing junk, smelting and dump tools already work.",
             )
             icon="game/junk.png"
             note=|t| t.s(
-                "목표: 정크/스크랩을 모아 잉곳으로 바꾸고, 재료 손님과 스캐빈저 평판을 굴립니다.",
-                "Goal: turn junk and scrap into ingots, and keep material buyers and scavenger reputation moving.",
+                "목표: 정크/스크랩을 모아 잉곳으로 바꾸고, 플래시·스캐너·커터로 덤프 효율을 올린 뒤 재료 손님을 굴립니다.",
+                "Goal: turn junk/scrap into ingots, boost dump runs with flashlight/scanner/cutter, and keep material buyers moving.",
             )
             steps=steps
             tips=tips
-        />
+        >
+            <JunkRoster/>
+        </GuideShell>
     }
 }
 

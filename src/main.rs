@@ -242,8 +242,8 @@ fn App() -> impl IntoView {
                             <span class="home-text">
                                 <span class="home-title">{move || tx.with(|t| t.s("고물상", "Junker"))}</span>
                                 <span class="home-copy">{move || tx.with(|t| t.s(
-                                    "정크·스크랩·용광로. 단계별로 제련까지.",
-                                    "Junk, scrap and the furnace. Step-by-step to ingots.",
+                                    "용광로·덤프 툴(플래시·스캐너·커터) 체크리스트.",
+                                    "Furnace and dump tools: flashlight, scanner, cutter.",
                                 ))}</span>
                             </span>
                             <img class="px home-side" src="game/furnace.png" width="28" height="40" alt="" />
