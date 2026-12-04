@@ -131,6 +131,14 @@ pub struct Line {
     pub strong: bool,
 }
 
+/// 한 단계에서 쓰는 기계 또는 재료. 아이콘이 없으면 이름만 칩으로 보인다.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Used {
+    pub icon: Option<&'static str>,
+    pub label: String,
+    pub amount: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub title: String,
@@ -139,6 +147,10 @@ pub struct Step {
     pub temp: Option<&'static str>,
     /// 이 단계 바로 아래에 붙는 체크. 비어 있으면 기존처럼 한 줄이다.
     pub children: Vec<Step>,
+    /// 설명 옆에 붙는 기계.
+    pub machines: Vec<Used>,
+    /// 이 단계에서 넣거나 걸러 내는 재료.
+    pub materials: Vec<Used>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -173,8 +185,38 @@ fn line(label: String, value: String) -> Line {
 fn strong(label: String, value: String) -> Line {
     Line { label, value, strong: true }
 }
+const ICO_BLENDER: &str = "game/chem-blender.png";
+const ICO_HEAT: &str = "game/chem-heater.png";
+const ICO_EVAP: &str = "game/chem-evaporator.png";
+const ICO_FIN: &str = "game/chem-finisher-ico.png";
+const ICO_SCAN: &str = "game/chem-scan.png";
+const ICO_ALC: &str = "game/chem-alcohol.png";
+const ICO_CAP: &str = "game/dream-cap.png";
+const ICO_NCAP: &str = "game/nightmare-cap.png";
+const ICO_BEAN: &str = "game/chem-caffeine.png";
+const ICO_KOT: &str = "game/grow-kotton.png";
+const ICO_FILT: &str = "game/grow-reed.png";
+
 fn step(title: String, detail: String, temp: Option<&'static str>) -> Step {
-    Step { title, detail, temp, children: Vec::new() }
+    Step {
+        title,
+        detail,
+        temp,
+        children: Vec::new(),
+        machines: Vec::new(),
+        materials: Vec::new(),
+    }
+}
+fn mac(icon: &'static str, label: String) -> Used {
+    Used { icon: Some(icon), label, amount: String::new() }
+}
+fn mat(icon: Option<&'static str>, label: String, amount: String) -> Used {
+    Used { icon, label, amount }
+}
+fn gear(mut s: Step, machines: Vec<Used>, materials: Vec<Used>) -> Step {
+    s.machines = machines;
+    s.materials = materials;
+    s
 }
 /// 0 이하 실측값은 "입력 안 함"으로 보고 추정치를 쓴다
 fn pick(measured: f64, estimate: f64) -> f64 {
@@ -261,33 +303,44 @@ fn evap_warning(out: &mut Output, tx: &Tx, liquid: f64) {
 
 /// 공통 단계: 여과 / 증발
 fn filter_step(tx: &Tx) -> Step {
-    step(
-        tx.s("여과", "Filter"),
-        tr!(
-            tx,
-            "반응이 끝난 뒤에만 거르세요. {}은 {}과 찌꺼기를 잡고, {}는 {}과 미네랄을 잡습니다.",
-            "Filter only after the reaction is done. {} catches {} and debris, and {} catches {} and minerals.",
-            tx.t("kotton"),
-            tx.t("plant_matter"),
-            tx.t("water_filter"),
-            tx.t("microbes")
+    gear(
+        step(
+            tx.s("여과", "Filter"),
+            tr!(
+                tx,
+                "반응이 끝난 뒤에만 거르세요. {}은 {}과 찌꺼기를 잡고, {}는 {}과 미네랄을 잡습니다.",
+                "Filter only after the reaction is done. {} catches {} and debris, and {} catches {} and minerals.",
+                tx.t("kotton"),
+                tx.t("plant_matter"),
+                tx.t("water_filter"),
+                tx.t("microbes")
+            ),
+            None,
         ),
-        None,
+        vec![],
+        vec![
+            mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+            mat(Some(ICO_FILT), tx.t("water_filter"), String::new()),
+        ],
     )
 }
-fn evap_step(tx: &Tx) -> Step {
-    step(
-        tx.s("증발", "Evaporate"),
-        tr!(
-            tx,
-            "{}에 넣고 하룻밤 말리세요. {}과 {}과 {}를 합친 양이 0.1 mL 이하여야 포장할 수 있습니다.",
-            "Dry it in the {} overnight. The {}, {} and {} together must be 0.1 mL or less before you can package.",
-            tx.t("evaporator"),
-            tx.t("water"),
-            tx.t("alcohol"),
-            tx.t("lipobond")
+fn evap_step(tx: &Tx, materials: Vec<Used>) -> Step {
+    gear(
+        step(
+            tx.s("증발", "Evaporate"),
+            tr!(
+                tx,
+                "{}에 넣고 하룻밤 말리세요. {}과 {}과 {}를 합친 양이 0.1 mL 이하여야 포장할 수 있습니다.",
+                "Dry it in the {} overnight. The {}, {} and {} together must be 0.1 mL or less before you can package.",
+                tx.t("evaporator"),
+                tx.t("water"),
+                tx.t("alcohol"),
+                tx.t("lipobond")
+            ),
+            None,
         ),
-        None,
+        vec![mac(ICO_EVAP, tx.t("evaporator"))],
+        materials,
     )
 }
 
@@ -443,94 +496,128 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
     }
     calibrate(&mut o, tx, "dream_mush", mush_est, i.mush_measured, count);
 
+    let alc_mats = vec![
+        mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(alc))),
+        mat(Some(ICO_ALC), tx.t("mini_alcohol"), live(ml(alc * MINI_ALC_FACTOR))),
+    ];
     let alc_step = if i.portion {
-        step(
-            tr!(tx, "{} (분할)", "{} (in portions)", tx.t("alcohol")),
-            tr!(
-                tx,
-                "{}는 한 번에 25 mL만 냄비에 두세요. {}은 반응에 줄지 않으니, 냄비에 있는 {}의 5배인 {}면 충분합니다. {}은 내용물의 70%만 {}이라 {}를 붓습니다.",
-                "Put only 25 mL of {} in the pot at a time. {} is not used up, so 5× the {} in the pot is {}, which is enough. A {} is only 70% {}, so pour {}.",
-                m,
-                tx.t("alcohol"),
-                m,
-                live(ml(alc)),
-                tx.t("mini_alcohol"),
-                tx.t("alcohol"),
-                live(ml(alc * MINI_ALC_FACTOR))
+        gear(
+            step(
+                tr!(tx, "{} (분할)", "{} (in portions)", tx.t("alcohol")),
+                tr!(
+                    tx,
+                    "{}는 한 번에 25 mL만 냄비에 두세요. {}은 반응에 줄지 않으니, 냄비에 있는 {}의 5배인 {}면 충분합니다. {}은 내용물의 70%만 {}이라 {}를 붓습니다.",
+                    "Put only 25 mL of {} in the pot at a time. {} is not used up, so 5× the {} in the pot is {}, which is enough. A {} is only 70% {}, so pour {}.",
+                    m,
+                    tx.t("alcohol"),
+                    m,
+                    live(ml(alc)),
+                    tx.t("mini_alcohol"),
+                    tx.t("alcohol"),
+                    live(ml(alc * MINI_ALC_FACTOR))
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            alc_mats,
         )
     } else {
-        step(
-            tx.t("alcohol"),
-            tr!(
-                tx,
-                "{} {}를 넣으세요. 이는 {}의 5배라서 수율은 50%입니다. {}은 내용물의 70%만 {}이라 {}를 붓습니다.",
-                "Add {} {}. That is 5× the {}, so the yield is 50%. A {} is only 70% {}, so pour {}.",
-                tx.t("alcohol"), live(ml(alc)), m, tx.t("mini_alcohol"), tx.t("alcohol"), live(ml(alc * MINI_ALC_FACTOR))
+        gear(
+            step(
+                tx.t("alcohol"),
+                tr!(
+                    tx,
+                    "{} {}를 넣으세요. 이는 {}의 5배라서 수율은 50%입니다. {}은 내용물의 70%만 {}이라 {}를 붓습니다.",
+                    "Add {} {}. That is 5× the {}, so the yield is 50%. A {} is only 70% {}, so pour {}.",
+                    tx.t("alcohol"), live(ml(alc)), m, tx.t("mini_alcohol"), tx.t("alcohol"), live(ml(alc * MINI_ALC_FACTOR))
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            alc_mats,
         )
     };
 
     o.steps = vec![
-        step(
-            tx.s("블렌딩", "Blend"),
-            if tx.ko() {
-                let holds = if one_size {
-                    format!("{}는 하나당 {}를 가지고 있습니다. ", cap, live(ml(each_cap)))
+        gear(
+            step(
+                tx.s("블렌딩", "Blend"),
+                if tx.ko() {
+                    let holds = if one_size {
+                        format!("{}는 하나당 {}를 가지고 있습니다. ", cap, live(ml(each_cap)))
+                    } else {
+                        format!("캡이 가진 {}는 합쳐서 {}입니다. ", m, live(ml(held_mush)))
+                    };
+                    format!(
+                        "{holds}{} {}를 {}에 넣고 가세요. {}가 약 {} 나옵니다. {}로 {}와 {}을 확인하세요.",
+                        cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), m, live(ml(mush)), tx.t("scanner"), m, tx.t("protein")
+                    )
                 } else {
-                    format!("캡이 가진 {}는 합쳐서 {}입니다. ", m, live(ml(held_mush)))
-                };
-                format!(
-                    "{holds}{} {}를 {}에 넣고 가세요. {}가 약 {} 나옵니다. {}로 {}와 {}을 확인하세요.",
-                    cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), m, live(ml(mush)), tx.t("scanner"), m, tx.t("protein")
-                )
-            } else {
-                let holds = if one_size {
-                    format!("Each {} holds {}. ", cap, live(ml(each_cap)))
-                } else {
-                    format!("The caps hold {} of {} together. ", live(ml(held_mush)), m)
-                };
-                format!(
-                    "{holds}Put {} ({}) in the {} and blend. You get about {} of {}. Check the {} and the {} with the {}.",
-                    cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), live(ml(mush)), m, m, tx.t("protein"), tx.t("scanner")
-                )
-            },
-            None,
+                    let holds = if one_size {
+                        format!("Each {} holds {}. ", cap, live(ml(each_cap)))
+                    } else {
+                        format!("The caps hold {} of {} together. ", live(ml(held_mush)), m)
+                    };
+                    format!(
+                        "{holds}Put {} ({}) in the {} and blend. You get about {} of {}. Check the {} and the {} with the {}.",
+                        cap, mix_phrase(tx, i.small, i.normal, i.large), tx.t("blender"), live(ml(mush)), m, m, tx.t("protein"), tx.t("scanner")
+                    )
+                },
+                None,
+            ),
+            vec![mac(ICO_BLENDER, tx.t("blender")), mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+            vec![mat(Some(ICO_CAP), cap.clone(), mix_phrase(tx, i.small, i.normal, i.large))],
         ),
         alc_step,
-        step(
-            tx.s("가열 · 추출", "Heat · extract"),
-            tr!(
-                tx,
-                "{}에서 44~46°C로 맞추세요. {}는 초당 10%씩 반응하고, 한 번에 최소 2 mL는 반응합니다. 0이 되면 바로 끄세요. 50°C부터 {}는 {}이 되고, 60°C부터 {}이 분해됩니다.",
-                "On the {}, hold 44–46°C. {} reacts at 10% a second, and at least 2 mL reacts each time. Switch off at 0. From 50°C {} becomes {}, and from 60°C {} breaks down.",
-                tx.t("heating_plate"), m, m, tx.t("plant_matter"), ex
+        gear(
+            step(
+                tx.s("가열 · 추출", "Heat · extract"),
+                tr!(
+                    tx,
+                    "{}에서 44~46°C로 맞추세요. {}는 초당 10%씩 반응하고, 한 번에 최소 2 mL는 반응합니다. 0이 되면 바로 끄세요. 50°C부터 {}는 {}이 되고, 60°C부터 {}이 분해됩니다.",
+                    "On the {}, hold 44–46°C. {} reacts at 10% a second, and at least 2 mL reacts each time. Switch off at 0. From 50°C {} becomes {}, and from 60°C {} breaks down.",
+                    tx.t("heating_plate"), m, m, tx.t("plant_matter"), ex
+                ),
+                Some("40~49°C"),
             ),
-            Some("40~49°C"),
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(Some("game/chem-dream.png"), m.clone(), live(ml(mush)))],
         ),
-        step(
-            tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
-            tr!(
-                tx,
-                "{} {}만 넣으세요. 둘 중 하나만 쓰고, 1 mL씩 넣은 뒤 매번 스캔하세요. 넘치면 반대쪽을 같은 양 넣으세요. 같은 양만큼 지워지고, 초당 최대 10%, 최소 1 mL입니다.",
-                "Add only {} {}. Use just one of them, 1 mL at a time, and scan each time. If it overflows, add the same amount of the other. They cancel equally, up to 10% a second and at least 1 mL.",
-                acid_or_base(tx), live(ml(prot))
+        gear(
+            step(
+                tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
+                tr!(
+                    tx,
+                    "{} {}만 넣으세요. 둘 중 하나만 쓰고, 1 mL씩 넣은 뒤 매번 스캔하세요. 넘치면 반대쪽을 같은 양 넣으세요. 같은 양만큼 지워지고, 초당 최대 10%, 최소 1 mL입니다.",
+                    "Add only {} {}. Use just one of them, 1 mL at a time, and scan each time. If it overflows, add the same amount of the other. They cancel equally, up to 10% a second and at least 1 mL.",
+                    acid_or_base(tx), live(ml(prot))
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate")), mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+            vec![mat(None, acid_or_base(tx), live(ml(prot)))],
         ),
         filter_step(tx),
-        evap_step(tx),
-        step(
-            tx.s("포장", "Package"),
-            tr!(
-                tx,
-                "{}에서 '{}'를 고르세요. {} {}를 넣으면 {} {}개가 나옵니다.",
-                "On the {}, choose '{}'. Putting in {} {} gives {} {}.",
-                tx.t("chem_finisher"), tx.t("dream_dust"), ex, live(ml(extract)), tx.t("vial"), live(n)
+        evap_step(tx, vec![
+            mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(alc))),
+            mat(None, acid_or_base(tx), live(ml(prot))),
+        ]),
+        gear(
+            step(
+                tx.s("포장", "Package"),
+                tr!(
+                    tx,
+                    "{}에서 '{}'를 고르세요. {} {}를 넣으면 {} {}개가 나옵니다.",
+                    "On the {}, choose '{}'. Putting in {} {} gives {} {}.",
+                    tx.t("chem_finisher"), tx.t("dream_dust"), ex, live(ml(extract)), tx.t("vial"), live(n)
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_FIN, tx.t("chem_finisher"))],
+            vec![
+                mat(Some("game/vial-dream.png"), ex.clone(), live(ml(extract))),
+                mat(Some("game/vial-dream.png"), tx.t("vial"), live(n)),
+            ],
         ),
     ];
     finisher_warning(&mut o, tx, e);
@@ -586,75 +673,109 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
     calibrate(&mut o, tx, "nightmare_mush", mush_est, i.mush_measured, i.count);
 
     o.steps = vec![
-        step(
-            tx.s("블렌딩", "Blend"),
-            tr!(
-                tx,
-                "{}는 하나당 {}를 가지고 있습니다. {} {}개를 갈면 {}가 약 {} 나옵니다. {} {}와 {} {}가 들어 있습니다.",
-                "Each {} holds {}. Blend {} × {} and you get about {} of {}. It holds {} of {} and {} of {}.",
-                tx.t("nightmare_cap"), live(ml(NIGHT_MUSH)),
-                tx.t("nightmare_cap"), live(count_label(i.count)),
-                if tx.ko() { m.clone() } else { live(ml(mush)) },
-                if tx.ko() { live(ml(mush)) } else { m.clone() },
-                if tx.ko() { tx.t("protein") } else { live(ml(prot_caps)) },
-                if tx.ko() { live(ml(prot_caps)) } else { tx.t("protein") },
-                if tx.ko() { tx.t("microbes") } else { live(ml(micro)) },
-                if tx.ko() { live(ml(micro)) } else { tx.t("microbes") }
+        gear(
+            step(
+                tx.s("블렌딩", "Blend"),
+                tr!(
+                    tx,
+                    "{}는 하나당 {}를 가지고 있습니다. {} {}개를 갈면 {}가 약 {} 나옵니다. {} {}와 {} {}가 들어 있습니다.",
+                    "Each {} holds {}. Blend {} × {} and you get about {} of {}. It holds {} of {} and {} of {}.",
+                    tx.t("nightmare_cap"), live(ml(NIGHT_MUSH)),
+                    tx.t("nightmare_cap"), live(count_label(i.count)),
+                    if tx.ko() { m.clone() } else { live(ml(mush)) },
+                    if tx.ko() { live(ml(mush)) } else { m.clone() },
+                    if tx.ko() { tx.t("protein") } else { live(ml(prot_caps)) },
+                    if tx.ko() { live(ml(prot_caps)) } else { tx.t("protein") },
+                    if tx.ko() { tx.t("microbes") } else { live(ml(micro)) },
+                    if tx.ko() { live(ml(micro)) } else { tx.t("microbes") }
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_BLENDER, tx.t("blender"))],
+            vec![mat(Some(ICO_NCAP), tx.t("nightmare_cap"), live(count_label(i.count)))],
         ),
-        step(
-            tx.t("alcohol"),
-            tr!(
-                tx,
-                "{} {}를 넣으세요. {}의 5배입니다.",
-                "Add {} {}. That is 5× the {}.",
-                tx.t("alcohol"), live(ml(alc)), m
+        gear(
+            step(
+                tx.t("alcohol"),
+                tr!(
+                    tx,
+                    "{} {}를 넣으세요. {}의 5배입니다.",
+                    "Add {} {}. That is 5× the {}.",
+                    tx.t("alcohol"), live(ml(alc)), m
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(alc)))],
         ),
-        step(
-            tx.s("가열 · 추출", "Heat · extract"),
-            tr!(
-                tx,
-                "40~49°C로 맞추고, 가운데는 44~46°C로 두세요. {}이 50°C를 넘으면 깨집니다. 55°C에서는 초당 25%, 60°C에서는 초당 50%가 사라집니다. {}보다 열에 훨씬 약합니다.",
-                "Hold 40–49°C, around 44–46°C. {} breaks down above 50°C: 25% a second at 55°C, and 50% a second at 60°C. It handles heat much worse than {}.",
-                tx.t("extract"), tx.t("dream_dust")
+        gear(
+            step(
+                tx.s("가열 · 추출", "Heat · extract"),
+                tr!(
+                    tx,
+                    "40~49°C로 맞추고, 가운데는 44~46°C로 두세요. {}이 50°C를 넘으면 깨집니다. 55°C에서는 초당 25%, 60°C에서는 초당 50%가 사라집니다. {}보다 열에 훨씬 약합니다.",
+                    "Hold 40–49°C, around 44–46°C. {} breaks down above 50°C: 25% a second at 55°C, and 50% a second at 60°C. It handles heat much worse than {}.",
+                    tx.t("extract"), tx.t("dream_dust")
+                ),
+                Some("40~49°C"),
             ),
-            Some("40~49°C"),
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(Some("game/chem-nightmare.png"), m.clone(), live(ml(mush)))],
         ),
-        step(
-            tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
-            tr!(
-                tx,
-                "{} {}를 조금씩 넣고, 넣을 때마다 스캔하세요.",
-                "Add {} {} a little at a time, and scan after each addition.",
-                acid_or_base(tx), live(ml(prot))
+        gear(
+            step(
+                tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
+                tr!(
+                    tx,
+                    "{} {}를 조금씩 넣고, 넣을 때마다 스캔하세요.",
+                    "Add {} {} a little at a time, and scan after each addition.",
+                    acid_or_base(tx), live(ml(prot))
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate")), mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+            vec![mat(None, acid_or_base(tx), live(ml(prot)))],
         ),
-        step(
-            tx.s("여과", "Filter"),
-            tr!(
-                tx,
-                "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요. {}이 약 {} 빠집니다.",
-                "After the reaction, strain with {}, then {}. About {} of {} is removed.",
-                tx.t("kotton"), tx.t("water_filter"),
-                if tx.ko() { tx.t("microbes") } else { live(ml(micro)) },
-                if tx.ko() { live(ml(micro)) } else { tx.t("microbes") }
+        gear(
+            step(
+                tx.s("여과", "Filter"),
+                tr!(
+                    tx,
+                    "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요. {}이 약 {} 빠집니다.",
+                    "After the reaction, strain with {}, then {}. About {} of {} is removed.",
+                    tx.t("kotton"), tx.t("water_filter"),
+                    if tx.ko() { tx.t("microbes") } else { live(ml(micro)) },
+                    if tx.ko() { live(ml(micro)) } else { tx.t("microbes") }
+                ),
+                None,
             ),
-            None,
+            vec![],
+            vec![
+                mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+                mat(Some(ICO_FILT), tx.t("water_filter"), String::new()),
+                mat(None, tx.t("microbes"), live(ml(micro))),
+            ],
         ),
-        evap_step(tx),
-        step(
-            tx.s("포장", "Package"),
-            tr!(
-                tx,
-                "{}에서 '{}'를 고르세요. {} {}를 넣으면 {} {}개가 나오고, 하나당 4 mL입니다.",
-                "On the {}, choose '{}'. {} {} fills {} {}, at 4 mL each.",
-                tx.t("chem_finisher"), tx.t("nightmare_dust"), tx.t("extract"), live(ml(extract)), tx.t("vial"), live(n)
+        evap_step(tx, vec![
+            mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(alc))),
+            mat(None, acid_or_base(tx), live(ml(prot))),
+        ]),
+        gear(
+            step(
+                tx.s("포장", "Package"),
+                tr!(
+                    tx,
+                    "{}에서 '{}'를 고르세요. {} {}를 넣으면 {} {}개가 나오고, 하나당 4 mL입니다.",
+                    "On the {}, choose '{}'. {} {} fills {} {}, at 4 mL each.",
+                    tx.t("chem_finisher"), tx.t("nightmare_dust"), tx.t("extract"), live(ml(extract)), tx.t("vial"), live(n)
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_FIN, tx.t("chem_finisher"))],
+            vec![
+                mat(Some("game/vial-nightmare.png"), tx.t("extract"), live(ml(extract))),
+                mat(Some("game/vial-nightmare.png"), tx.t("vial"), live(n)),
+            ],
         ),
     ];
     if e.purity() + 1e-9 >= 0.0625 {
@@ -757,81 +878,119 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
     calibrate(&mut o, tx, "coffee_mush", mush_est, i.mush_measured, i.count);
 
     o.steps = vec![
-        step(
-            tx.s("블렌딩", "Blend"),
-            tr!(
-                tx,
-                "{}는 하나당 {}의 {}와 {}의 {}를 가지고 있습니다. {} {}개를 갈면 {}가 약 {} 나옵니다. {}은 약 {}이고, {}은 약 {}입니다.",
-                "Each {} holds {} of {} and {} of {}. Blend {} × {} and you get about {} of {}. {} is about {}, and {} is about {}.",
-                tx.t("coffee_bean"), live(ml(if beans > 0.0 { held_mush / beans } else { 0.0 })), tx.t("coffee_mush"),
-                live(ml(if beans > 0.0 { held_native / beans } else { 0.0 })), tx.t("caffeine"),
-                tx.t("coffee_bean"), live(count_label(i.count)),
-                if tx.ko() { m.clone() } else { live(ml(mush)) },
-                if tx.ko() { live(ml(mush)) } else { m.clone() },
-                tx.t("fat"), live(ml(fat)), tx.t("protein"), live(ml(prot))
+        gear(
+            step(
+                tx.s("블렌딩", "Blend"),
+                tr!(
+                    tx,
+                    "{}는 하나당 {}의 {}와 {}의 {}를 가지고 있습니다. {} {}개를 갈면 {}가 약 {} 나옵니다. {}은 약 {}이고, {}은 약 {}입니다.",
+                    "Each {} holds {} of {} and {} of {}. Blend {} × {} and you get about {} of {}. {} is about {}, and {} is about {}.",
+                    tx.t("coffee_bean"), live(ml(if beans > 0.0 { held_mush / beans } else { 0.0 })), tx.t("coffee_mush"),
+                    live(ml(if beans > 0.0 { held_native / beans } else { 0.0 })), tx.t("caffeine"),
+                    tx.t("coffee_bean"), live(count_label(i.count)),
+                    if tx.ko() { m.clone() } else { live(ml(mush)) },
+                    if tx.ko() { live(ml(mush)) } else { m.clone() },
+                    tx.t("fat"), live(ml(fat)), tx.t("protein"), live(ml(prot))
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_BLENDER, tx.t("blender"))],
+            vec![mat(Some(ICO_BEAN), tx.t("coffee_bean"), live(count_label(i.count)))],
         ),
-        step(
-            tr!(tx, "{} (가열 전)", "{} (before heating)", tx.t("lipobond")),
-            tr!(
-                tx,
-                "가열하기 전에 {} {}를 넣으세요. {}의 1/8입니다. 남은 양은 나중에 {}에서 빠집니다.",
-                "Before heating, add {} {}. That is 1/8 of the {}. What is left comes out later in the {}.",
-                tx.t("lipobond"), live(ml(lipo)), tx.t("fat"), tx.t("evaporator")
+        gear(
+            step(
+                tr!(tx, "{} (가열 전)", "{} (before heating)", tx.t("lipobond")),
+                tr!(
+                    tx,
+                    "가열하기 전에 {} {}를 넣으세요. {}의 1/8입니다. 남은 양은 나중에 {}에서 빠집니다.",
+                    "Before heating, add {} {}. That is 1/8 of the {}. What is left comes out later in the {}.",
+                    tx.t("lipobond"), live(ml(lipo)), tx.t("fat"), tx.t("evaporator")
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(None, tx.t("lipobond"), live(ml(lipo)))],
         ),
-        step(
-            tx.t("alcohol"),
-            tr!(
-                tx,
-                "{} {}를 넣으세요. {}의 0.75배입니다. 물로 하려면 {}을 {}의 0.25배로 넣고 80°C 이상으로 올리세요. 그때 수율은 12.5%입니다.",
-                "Add {} {}. That is 0.75× the {}. If you use {} instead, add 0.25× the {} and heat to at least 80°C. The yield is then 12.5%.",
-                tx.t("alcohol"), live(ml(alc)), m, tx.t("water"), m
+        gear(
+            step(
+                tx.t("alcohol"),
+                tr!(
+                    tx,
+                    "{} {}를 넣으세요. {}의 0.75배입니다. 물로 하려면 {}을 {}의 0.25배로 넣고 80°C 이상으로 올리세요. 그때 수율은 12.5%입니다.",
+                    "Add {} {}. That is 0.75× the {}. If you use {} instead, add 0.25× the {} and heat to at least 80°C. The yield is then 12.5%.",
+                    tx.t("alcohol"), live(ml(alc)), m, tx.t("water"), m
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(alc)))],
         ),
-        step(
-            tx.s("가열 · 추출", "Heat · extract"),
-            tr!(
-                tx,
-                "50~78°C로 맞추세요. 78.37°C부터 {}이 끓습니다. {}는 초당 약 15% 반응합니다.",
-                "Hold 50–78°C. {} boils from 78.37°C. {} reacts at about 15% a second.",
-                tx.t("alcohol"), m
+        gear(
+            step(
+                tx.s("가열 · 추출", "Heat · extract"),
+                tr!(
+                    tx,
+                    "50~78°C로 맞추세요. 78.37°C부터 {}이 끓습니다. {}는 초당 약 15% 반응합니다.",
+                    "Hold 50–78°C. {} boils from 78.37°C. {} reacts at about 15% a second.",
+                    tx.t("alcohol"), m
+                ),
+                Some("50~78°C"),
             ),
-            Some("50~78°C"),
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(Some(ICO_BEAN), m.clone(), live(ml(mush)))],
         ),
-        step(
-            tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
-            tr!(
-                tx,
-                "{} {}를 조금씩 넣고, 넣을 때마다 스캔하세요.",
-                "Add {} {} a little at a time, and scan after each addition.",
-                acid_or_base(tx), live(ml(prot))
+        gear(
+            step(
+                tr!(tx, "{} 중화", "Neutralize {}", tx.t("protein")),
+                tr!(
+                    tx,
+                    "{} {}를 조금씩 넣고, 넣을 때마다 스캔하세요.",
+                    "Add {} {} a little at a time, and scan after each addition.",
+                    acid_or_base(tx), live(ml(prot))
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate")), mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+            vec![mat(None, acid_or_base(tx), live(ml(prot)))],
         ),
-        step(
-            tx.s("여과", "Filter"),
-            tr!(
-                tx,
-                "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요.",
-                "After the reaction, strain with {}, then {}.",
-                tx.t("kotton"), tx.t("water_filter")
+        gear(
+            step(
+                tx.s("여과", "Filter"),
+                tr!(
+                    tx,
+                    "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요.",
+                    "After the reaction, strain with {}, then {}.",
+                    tx.t("kotton"), tx.t("water_filter")
+                ),
+                None,
             ),
-            None,
+            vec![],
+            vec![
+                mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+                mat(Some(ICO_FILT), tx.t("water_filter"), String::new()),
+            ],
         ),
-        evap_step(tx),
-        step(
-            tx.s("포장", "Package"),
-            tr!(
-                tx,
-                "{}에서 '{}'를 고르세요. {} {}를 넣으면 {}알이 나오고, 한 알은 5 mL입니다.",
-                "On the {}, choose '{}'. {} {} makes {} pills, and each pill is 5 mL.",
-                tx.t("chem_finisher"), tx.t("caffeine_pill"), tx.t("caffeine"), live(ml(caf)), live(n)
+        evap_step(tx, vec![
+            mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(alc))),
+            mat(None, tx.t("lipobond"), live(ml(lipo))),
+            mat(None, acid_or_base(tx), live(ml(prot))),
+        ]),
+        gear(
+            step(
+                tx.s("포장", "Package"),
+                tr!(
+                    tx,
+                    "{}에서 '{}'를 고르세요. {} {}를 넣으면 {}알이 나오고, 한 알은 5 mL입니다.",
+                    "On the {}, choose '{}'. {} {} makes {} pills, and each pill is 5 mL.",
+                    tx.t("chem_finisher"), tx.t("caffeine_pill"), tx.t("caffeine"), live(ml(caf)), live(n)
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_FIN, tx.t("chem_finisher"))],
+            vec![
+                mat(Some("game/vial-caffeine.png"), tx.t("caffeine"), live(ml(caf))),
+                mat(Some("game/chem-caf-pill.png"), pill.clone(), live(n)),
+            ],
         ),
     ];
     finisher_warning(&mut o, tx, e);
@@ -896,156 +1055,232 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
                 tx.t("dream_cap"),
             ),
             temp: None,
+            machines: vec![mac(ICO_BLENDER, tx.t("blender")), mac(ICO_HEAT, tx.t("heating_plate"))],
+            materials: vec![mat(Some(ICO_CAP), tx.t("dream_cap"), caps_txt.clone())],
             children: vec![
-                step(
-                    tx.s("갈기", "Blend"),
-                    tr!(
-                        tx,
-                        "{} {}를 {}에 넣고 가세요. {}가 약 {} 나옵니다.",
-                        "Put {} ({}) in the {} and blend. {} comes out to about {}.",
-                        tx.t("dream_cap"),
-                        caps_txt,
-                        tx.t("blender"),
-                        tx.t("dream_mush"),
-                        live(ml(mush)),
+                gear(
+                    step(
+                        tx.s("갈기", "Blend"),
+                        tr!(
+                            tx,
+                            "{} {}를 {}에 넣고 가세요. {}가 약 {} 나옵니다.",
+                            "Put {} ({}) in the {} and blend. {} comes out to about {}.",
+                            tx.t("dream_cap"),
+                            caps_txt,
+                            tx.t("blender"),
+                            tx.t("dream_mush"),
+                            live(ml(mush)),
+                        ),
+                        None,
                     ),
-                    None,
+                    vec![mac(ICO_BLENDER, tx.t("blender"))],
+                    vec![
+                        mat(Some(ICO_CAP), tx.t("dream_cap"), mix_phrase(tx, i.small, i.normal, i.large)),
+                        mat(Some("game/chem-dream.png"), tx.t("dream_mush"), live(ml(mush))),
+                    ],
                 ),
-                step(
-                    tx.t("alcohol"),
-                    tr!(
-                        tx,
-                        "{} {}를 넣으세요. {} 1 mL당 5 mL라서 수율은 50%이고, {}은 반응에 줄지 않습니다.",
-                        "Add {} {}. That is 5 mL per 1 mL of {}, so the yield stays 50%. {} is not used up.",
+                gear(
+                    step(
                         tx.t("alcohol"),
-                        live(ml(mush * DREAM_ALC)),
-                        tx.t("dream_mush"),
-                        tx.t("alcohol"),
+                        tr!(
+                            tx,
+                            "{} {}를 넣으세요. {} 1 mL당 5 mL라서 수율은 50%이고, {}은 반응에 줄지 않습니다.",
+                            "Add {} {}. That is 5 mL per 1 mL of {}, so the yield stays 50%. {} is not used up.",
+                            tx.t("alcohol"),
+                            live(ml(mush * DREAM_ALC)),
+                            tx.t("dream_mush"),
+                            tx.t("alcohol"),
+                        ),
+                        None,
                     ),
-                    None,
+                    vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+                    vec![mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(mush * DREAM_ALC)))],
                 ),
-                step(
-                    tx.s("가열", "Heat"),
-                    tr!(
-                        tx,
-                        "{}에서 40~49°C를 유지하세요. {} {}는 초당 약 10%씩 반응하고, 한 번에 최소 2 mL는 반응합니다. 0이 되면 바로 끄세요. 50°C부터 {}는 {}이 되고, 60°C부터 {}이 깨집니다.",
-                        "On the {}, hold 40–49°C. {} {} reacts at about 10% a second, and at least 2 mL reacts each time. Switch off at 0. From 50°C {} becomes {}, and from 60°C {} breaks down.",
-                        tx.t("heating_plate"),
-                        tx.t("dream_mush"),
-                        live(ml(mush)),
-                        tx.t("dream_mush"),
-                        tx.t("plant_matter"),
-                        ex.clone(),
+                gear(
+                    step(
+                        tx.s("가열", "Heat"),
+                        tr!(
+                            tx,
+                            "{}에서 40~49°C를 유지하세요. {} {}는 초당 약 10%씩 반응하고, 한 번에 최소 2 mL는 반응합니다. 0이 되면 바로 끄세요. 50°C부터 {}는 {}이 되고, 60°C부터 {}이 깨집니다.",
+                            "On the {}, hold 40–49°C. {} {} reacts at about 10% a second, and at least 2 mL reacts each time. Switch off at 0. From 50°C {} becomes {}, and from 60°C {} breaks down.",
+                            tx.t("heating_plate"),
+                            tx.t("dream_mush"),
+                            live(ml(mush)),
+                            tx.t("dream_mush"),
+                            tx.t("plant_matter"),
+                            ex.clone(),
+                        ),
+                        Some("40~49°C"),
                     ),
-                    Some("40~49°C"),
+                    vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+                    vec![mat(Some("game/chem-dream.png"), tx.t("dream_mush"), live(ml(mush)))],
                 ),
-                step(
-                    tx.s("단백질 맞추기", "Neutralize protein"),
-                    tr!(
-                        tx,
-                        "{} {}를 1 mL씩 넣고, 넣을 때마다 스캔하세요. 둘 중 하나만 쓰고, 넘치면 반대쪽을 같은 양 넣으세요. 같은 양만큼 지워지고, 초당 최대 10%, 최소 1 mL입니다.",
-                        "Add {} {}, 1 mL at a time, and scan after each addition. Use only one of them. If it overflows, add the same amount of the other. They cancel equally, up to 10% a second and at least 1 mL.",
-                        acid_or_base(tx),
-                        live(ml(prot)),
+                gear(
+                    step(
+                        tx.s("단백질 맞추기", "Neutralize protein"),
+                        tr!(
+                            tx,
+                            "{} {}를 1 mL씩 넣고, 넣을 때마다 스캔하세요. 둘 중 하나만 쓰고, 넘치면 반대쪽을 같은 양 넣으세요. 같은 양만큼 지워지고, 초당 최대 10%, 최소 1 mL입니다.",
+                            "Add {} {}, 1 mL at a time, and scan after each addition. Use only one of them. If it overflows, add the same amount of the other. They cancel equally, up to 10% a second and at least 1 mL.",
+                            acid_or_base(tx),
+                            live(ml(prot)),
+                        ),
+                        None,
                     ),
-                    None,
+                    vec![mac(ICO_HEAT, tx.t("heating_plate")), mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+                    vec![mat(None, acid_or_base(tx), live(ml(prot)))],
                 ),
-                step(
-                    tx.s("거르기", "Strain"),
-                    tr!(
-                        tx,
-                        "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요. 그러면 {}이 약 {} 나옵니다.",
-                        "After the reaction finishes, strain with {}, then {}. You get {} of about {}.",
-                        tx.t("kotton"),
-                        tx.t("water_filter"),
-                        ex.clone(),
-                        live(ml(extract)),
+                gear(
+                    step(
+                        tx.s("거르기", "Strain"),
+                        tr!(
+                            tx,
+                            "반응이 끝난 뒤에 {}으로 거르고, 이어서 {}로 거르세요. 그러면 {}이 약 {} 나옵니다.",
+                            "After the reaction finishes, strain with {}, then {}. You get {} of about {}.",
+                            tx.t("kotton"),
+                            tx.t("water_filter"),
+                            ex.clone(),
+                            live(ml(extract)),
+                        ),
+                        None,
                     ),
-                    None,
+                    vec![],
+                    vec![
+                        mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+                        mat(Some(ICO_FILT), tx.t("water_filter"), String::new()),
+                        mat(None, ex.clone(), live(ml(extract))),
+                    ],
                 ),
             ],
         });
     }
     steps.extend([
-        step(
-            tr!(tx, "{} 제거", "Remove {}", tx.t("alcohol")),
-            tr!(
-                tx,
-                "먼저 {}에서 하룻밤 말리세요. {}이 전체의 10%를 넘으면 반응이 안 됩니다.",
-                "Dry it in the {} overnight first. If {} is over 10% of the mix, nothing reacts.",
-                tx.t("evaporator"), tx.t("alcohol")
+        gear(
+            step(
+                tr!(tx, "{} 제거", "Remove {}", tx.t("alcohol")),
+                tr!(
+                    tx,
+                    "먼저 {}에서 하룻밤 말리세요. {}이 전체의 10%를 넘으면 반응이 안 됩니다.",
+                    "Dry it in the {} overnight first. If {} is over 10% of the mix, nothing reacts.",
+                    tx.t("evaporator"), tx.t("alcohol")
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_EVAP, tx.t("evaporator"))],
+            vec![mat(Some(ICO_ALC), tx.t("alcohol"), live(ml(mush * DREAM_ALC)))],
         ),
-        step(
-            tx.t("reducing"),
-            tr!(
-                tx,
-                "{} {}를 넣으세요. {}과 1:1입니다. 모자라면 수율이 떨어지고, 넘치면 빼낼 수 없습니다.",
-                "Add {} {}. That is 1:1 with the {}. Too little lowers the yield, and you cannot remove the excess.",
-                tx.t("reducing"), live(ml(red)), tx.t("extract")
+        gear(
+            step(
+                tx.t("reducing"),
+                tr!(
+                    tx,
+                    "{} {}를 넣으세요. {}과 1:1입니다. 모자라면 수율이 떨어지고, 넘치면 빼낼 수 없습니다.",
+                    "Add {} {}. That is 1:1 with the {}. Too little lowers the yield, and you cannot remove the excess.",
+                    tx.t("reducing"), live(ml(red)), tx.t("extract")
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(None, tx.t("reducing"), live(ml(red)))],
         ),
-        step(
-            tx.t("lipobond"),
-            tr!(
-                tx,
-                "{} {} ({}의 1/4)이면 최대 속도입니다. 더 적으면 느리고, 더 많아도 빨라지지 않습니다. 반응에 줄지 않습니다.",
-                "{} {} (1/4 of the {}) is full speed. Less is slower, and more is not faster. It is not used up.",
-                tx.t("lipobond"), live(ml(lipo_min)), tx.t("extract")
+        gear(
+            step(
+                tx.t("lipobond"),
+                tr!(
+                    tx,
+                    "{} {} ({}의 1/4)이면 최대 속도입니다. 더 적으면 느리고, 더 많아도 빨라지지 않습니다. 반응에 줄지 않습니다.",
+                    "{} {} (1/4 of the {}) is full speed. Less is slower, and more is not faster. It is not used up.",
+                    tx.t("lipobond"), live(ml(lipo_min)), tx.t("extract")
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(None, tx.t("lipobond"), live(ml(lipo_min)))],
         ),
-        step(
-            tx.s("가열 · 반응", "Heat · react"),
-            tr!(
-                tx,
-                "50~55°C를 유지하세요. 이 구간은 초당 10%이고, 45~49°C는 초당 5%입니다. 55°C를 넘으면 반응이 멈추고 {}이 끓습니다.",
-                "Hold 50–55°C (10% a second). 45–49°C is 5% a second. Above 55°C it stops and {} boils.",
-                tx.t("lipobond")
+        gear(
+            step(
+                tx.s("가열 · 반응", "Heat · react"),
+                tr!(
+                    tx,
+                    "50~55°C를 유지하세요. 이 구간은 초당 10%이고, 45~49°C는 초당 5%입니다. 55°C를 넘으면 반응이 멈추고 {}이 끓습니다.",
+                    "Hold 50–55°C (10% a second). 45–49°C is 5% a second. Above 55°C it stops and {} boils.",
+                    tx.t("lipobond")
+                ),
+                Some("50~55°C"),
             ),
-            Some("50~55°C"),
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![
+                mat(None, tx.t("reducing"), live(ml(red))),
+                mat(None, tx.t("lipobond"), live(ml(lipo_min))),
+            ],
         ),
-        step(
-            tx.s("잔여 확인", "Check leftovers"),
-            tr!(
-                tx,
-                "스캔해서 {}가 남아 있으면, 같은 양의 깨끗한 {}을 더 넣고 다시 반응시키세요.",
-                "Scan it. If {} is still left, add the same amount of clean {} and run the reaction again.",
-                tx.t("reducing"), tx.t("extract")
+        gear(
+            step(
+                tx.s("잔여 확인", "Check leftovers"),
+                tr!(
+                    tx,
+                    "스캔해서 {}가 남아 있으면, 같은 양의 깨끗한 {}을 더 넣고 다시 반응시키세요.",
+                    "Scan it. If {} is still left, add the same amount of clean {} and run the reaction again.",
+                    tx.t("reducing"), tx.t("extract")
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+            vec![
+                mat(None, tx.t("reducing"), String::new()),
+                mat(None, tx.t("extract"), String::new()),
+            ],
         ),
-        step(
-            tx.s("여과", "Filter"),
-            tr!(
-                tx,
-                "{}으로 찌꺼기를 거르세요. {} 1 mL마다 찌꺼기 0.4 mL와 {} 0.6 mL가 나옵니다.",
-                "Filter the debris with {}. Each 1 mL of {} becomes 0.4 mL of debris and 0.6 mL of {}.",
-                tx.t("kotton"), tx.t("extract"), tx.t("nomore")
+        gear(
+            step(
+                tx.s("여과", "Filter"),
+                tr!(
+                    tx,
+                    "{}으로 찌꺼기를 거르세요. {} 1 mL마다 찌꺼기 0.4 mL와 {} 0.6 mL가 나옵니다.",
+                    "Filter the debris with {}. Each 1 mL of {} becomes 0.4 mL of debris and 0.6 mL of {}.",
+                    tx.t("kotton"), tx.t("extract"), tx.t("nomore")
+                ),
+                None,
             ),
-            None,
+            vec![],
+            vec![
+                mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+                mat(None, tx.t("nomore"), live(ml(nom))),
+            ],
         ),
-        step(
-            tx.s("증발", "Evaporate"),
-            tr!(
-                tx,
-                "{}에 넣고 하룻밤 말리세요. {}과 남은 {}이 빠집니다.",
-                "Dry it in the {} overnight. This removes {} and the leftover {}.",
-                tx.t("evaporator"), tx.t("lipobond"), tx.t("alcohol")
+        gear(
+            step(
+                tx.s("증발", "Evaporate"),
+                tr!(
+                    tx,
+                    "{}에 넣고 하룻밤 말리세요. {}과 남은 {}이 빠집니다.",
+                    "Dry it in the {} overnight. This removes {} and the leftover {}.",
+                    tx.t("evaporator"), tx.t("lipobond"), tx.t("alcohol")
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_EVAP, tx.t("evaporator"))],
+            vec![
+                mat(None, tx.t("lipobond"), live(ml(lipo_min))),
+                mat(Some(ICO_ALC), tx.t("alcohol"), String::new()),
+            ],
         ),
-        step(
-            tx.s("포장", "Package"),
-            tr!(
-                tx,
-                "{}에서 '{}'를 고르세요. Oxymore가 아닙니다. {} {}를 넣으면 {}개가 나오고, 하나당 4 mL입니다.",
-                "On the {}, choose '{}' (not Oxymore). {} {} makes {} injectors, at 4 mL each.",
-                tx.t("chem_finisher"), tx.t("nomore_injector"), tx.t("nomore"), live(ml(nom)), live(n)
+        gear(
+            step(
+                tx.s("포장", "Package"),
+                tr!(
+                    tx,
+                    "{}에서 '{}'를 고르세요. Oxymore가 아닙니다. {} {}를 넣으면 {}개가 나오고, 하나당 4 mL입니다.",
+                    "On the {}, choose '{}' (not Oxymore). {} {} makes {} injectors, at 4 mL each.",
+                    tx.t("chem_finisher"), tx.t("nomore_injector"), tx.t("nomore"), live(ml(nom)), live(n)
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_FIN, tx.t("chem_finisher"))],
+            vec![
+                mat(Some("game/nomore.png"), tx.t("nomore"), live(ml(nom))),
+                mat(Some("game/nomore.png"), tx.s("개", "injectors"), live(n)),
+            ],
         ),
     ]);
     o.steps = steps;
@@ -1142,84 +1377,133 @@ pub fn phanta(i: &PhantaIn, e: &Equip, tx: &Tx) -> Output {
     grade_lines(&mut o, tx, p, n_diluted, PH_BASE, tx.s("알 (희석 기준, 추정)", "pills (diluted, estimate)"));
 
     o.steps = vec![
-        step(
-            tx.s("개봉 · 측정", "Open · measure"),
-            tr!(
-                tx,
-                "{} {}병을 여세요. {}가 약 {} 나오고, {}도 같은 양이 들어 있습니다.",
-                "Open {} bottle(s) of {}. You get about {} of {}, plus the same amount of {}.",
-                if tx.ko() { tx.t("restricted_pack") } else { live(count_label(i.bottles)) },
-                if tx.ko() { live(count_label(i.bottles)) } else { tx.t("restricted_pack") },
-                if tx.ko() { nm.clone() } else { live(ml(meth)) },
-                if tx.ko() { live(ml(meth)) } else { nm.clone() },
-                tx.t("stabilizer")
+        gear(
+            step(
+                tx.s("개봉 · 측정", "Open · measure"),
+                tr!(
+                    tx,
+                    "{} {}병을 여세요. {}가 약 {} 나오고, {}도 같은 양이 들어 있습니다.",
+                    "Open {} bottle(s) of {}. You get about {} of {}, plus the same amount of {}.",
+                    if tx.ko() { tx.t("restricted_pack") } else { live(count_label(i.bottles)) },
+                    if tx.ko() { live(count_label(i.bottles)) } else { tx.t("restricted_pack") },
+                    if tx.ko() { nm.clone() } else { live(ml(meth)) },
+                    if tx.ko() { live(ml(meth)) } else { nm.clone() },
+                    tx.t("stabilizer")
+                ),
+                None,
             ),
-            None,
+            vec![],
+            vec![
+                mat(None, tx.t("restricted_pack"), live(count_label(i.bottles))),
+                mat(None, nm.clone(), live(ml(meth))),
+                mat(None, tx.t("stabilizer"), live(ml(meth))),
+            ],
         ),
-        step(
-            tr!(tx, "{} 제거", "Remove {}", tx.t("stabilizer")),
-            tr!(
-                tx,
-                "{}을 약 {} 넣으세요. {}가 0이 될 때까지 조금씩 넣습니다. 남아 있으면 그 양만큼 {}는 반응하지 못합니다.",
-                "Add {} of about {}. Add a little at a time until {} reads 0. Whatever is left stops that much {} from reacting.",
-                tx.t("acid"), live(ml(acid)), tx.t("stabilizer"), nm
+        gear(
+            step(
+                tr!(tx, "{} 제거", "Remove {}", tx.t("stabilizer")),
+                tr!(
+                    tx,
+                    "{}을 약 {} 넣으세요. {}가 0이 될 때까지 조금씩 넣습니다. 남아 있으면 그 양만큼 {}는 반응하지 못합니다.",
+                    "Add {} of about {}. Add a little at a time until {} reads 0. Whatever is left stops that much {} from reacting.",
+                    tx.t("acid"), live(ml(acid)), tx.t("stabilizer"), nm.clone()
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate")), mac(ICO_SCAN, tx.s("스캐너", "Scanner"))],
+            vec![
+                mat(None, tx.t("acid"), live(ml(acid))),
+                mat(None, tx.t("stabilizer"), live(ml(meth))),
+            ],
         ),
-        step(
-            tx.s("남은 산 지우기", "Clear leftover acid"),
-            tr!(
-                tx,
-                "남은 {}은 같은 양의 {}로 지우세요. {}를 더 넣었으면 같은 양의 {}으로 지우세요. 찌꺼기는 반응이 끝난 뒤에 {}으로 거르세요.",
-                "Cancel leftover {} with the same amount of {}. Extra {} is removed by the same amount of {}. After the reaction, filter the debris with {}.",
-                tx.t("acid"), tx.t("base"), tx.t("base"), tx.t("acid"), tx.t("kotton")
+        gear(
+            step(
+                tx.s("남은 산 지우기", "Clear leftover acid"),
+                tr!(
+                    tx,
+                    "남은 {}은 같은 양의 {}로 지우세요. {}를 더 넣었으면 같은 양의 {}으로 지우세요. 찌꺼기는 반응이 끝난 뒤에 {}으로 거르세요.",
+                    "Cancel leftover {} with the same amount of {}. Extra {} is removed by the same amount of {}. After the reaction, filter the debris with {}.",
+                    tx.t("acid"), tx.t("base"), tx.t("base"), tx.t("acid"), tx.t("kotton")
+                ),
+                None,
             ),
-            None,
+            vec![],
+            vec![
+                mat(None, tx.t("base"), String::new()),
+                mat(None, tx.t("acid"), String::new()),
+                mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+            ],
         ),
-        step(
-            tx.t("reducing"),
-            tr!(
-                tx,
-                "{} {}를 넣으세요. {}의 0.75배입니다. 넘치면 빼낼 수 없습니다.",
-                "Add {} {}. That is 0.75× the {}. You cannot remove the excess.",
-                tx.t("reducing"), live(ml(red)), nm
+        gear(
+            step(
+                tx.t("reducing"),
+                tr!(
+                    tx,
+                    "{} {}를 넣으세요. {}의 0.75배입니다. 넘치면 빼낼 수 없습니다.",
+                    "Add {} {}. That is 0.75× the {}. You cannot remove the excess.",
+                    tx.t("reducing"), live(ml(red)), nm.clone()
+                ),
+                None,
             ),
-            None,
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(None, tx.t("reducing"), live(ml(red)))],
         ),
-        step(
-            tx.s("가열 · 반응", "Heat · react"),
-            tr!(
-                tx,
-                "120~129°C로 맞추세요. 110~119°C에서는 6배 느립니다. 130°C부터는 초당 2%가 사라집니다. {} 모듈이 1개 이상 있어야 합니다.",
-                "Hold 120–129°C. At 110–119°C it is 6× slower. From 130°C you lose 2% a second. The {} needs at least 1 module.",
-                tx.t("heating_plate")
+        gear(
+            step(
+                tx.s("가열 · 반응", "Heat · react"),
+                tr!(
+                    tx,
+                    "120~129°C로 맞추세요. 110~119°C에서는 6배 느립니다. 130°C부터는 초당 2%가 사라집니다. {} 모듈이 1개 이상 있어야 합니다.",
+                    "Hold 120–129°C. At 110–119°C it is 6× slower. From 130°C you lose 2% a second. The {} needs at least 1 module.",
+                    tx.t("heating_plate")
+                ),
+                Some("120~129°C"),
             ),
-            Some("120~129°C"),
+            vec![mac(ICO_HEAT, tx.t("heating_plate"))],
+            vec![mat(None, nm.clone(), live(ml(meth)))],
         ),
-        step(
-            tx.s("여과", "Filter"),
-            tr!(tx, "{}으로 {}를 거르세요.", "Remove the {} with the {}.",
-                if tx.ko() { tx.t("kotton") } else { tx.t("debris") },
-                if tx.ko() { tx.t("debris") } else { tx.t("kotton") }),
-            None,
-        ),
-        step(
-            tx.s("증발", "Evaporate"),
-            tr!(tx, "{}에 넣고 하룻밤 말리세요.", "Dry it in the {} overnight.", tx.t("evaporator")),
-            None,
-        ),
-        step(
-            tx.s("포장", "Package"),
-            tr!(
-                tx,
-                "{}에서 '{}'를 고르세요. {} {}를 넣으면, 희석하지 않았을 때 {}알이 나옵니다. 순도 {}로 희석하면 약 {}알입니다.",
-                "On the {}, choose '{}'. {} {} makes {} pills undiluted, and about {} pills diluted to {} purity.",
-                tx.t("chem_finisher"), tx.t("phanta_pill"), tx.t("phanta"), live(ml(ph)),
-                live(n_pure_step),
-                live(if tx.ko() { format!("{:.0}%", p * 100.0) } else { n_diluted_step.to_string() }),
-                live(if tx.ko() { n_diluted_step.to_string() } else { format!("{:.0}%", p * 100.0) })
+        gear(
+            step(
+                tx.s("여과", "Filter"),
+                tr!(tx, "{}으로 {}를 거르세요.", "Remove the {} with the {}.",
+                    if tx.ko() { tx.t("kotton") } else { tx.t("debris") },
+                    if tx.ko() { tx.t("debris") } else { tx.t("kotton") }),
+                None,
             ),
-            None,
+            vec![],
+            vec![
+                mat(Some(ICO_KOT), tx.t("kotton"), String::new()),
+                mat(None, tx.t("debris"), String::new()),
+            ],
+        ),
+        gear(
+            step(
+                tx.s("증발", "Evaporate"),
+                tr!(tx, "{}에 넣고 하룻밤 말리세요.", "Dry it in the {} overnight.", tx.t("evaporator")),
+                None,
+            ),
+            vec![mac(ICO_EVAP, tx.t("evaporator"))],
+            vec![mat(None, tx.t("phanta"), live(ml(ph)))],
+        ),
+        gear(
+            step(
+                tx.s("포장", "Package"),
+                tr!(
+                    tx,
+                    "{}에서 '{}'를 고르세요. {} {}를 넣으면, 희석하지 않았을 때 {}알이 나옵니다. 순도 {}로 희석하면 약 {}알입니다.",
+                    "On the {}, choose '{}'. {} {} makes {} pills undiluted, and about {} pills diluted to {} purity.",
+                    tx.t("chem_finisher"), tx.t("phanta_pill"), tx.t("phanta"), live(ml(ph)),
+                    live(n_pure_step),
+                    live(if tx.ko() { format!("{:.0}%", p * 100.0) } else { n_diluted_step.to_string() }),
+                    live(if tx.ko() { n_diluted_step.to_string() } else { format!("{:.0}%", p * 100.0) })
+                ),
+                None,
+            ),
+            vec![mac(ICO_FIN, tx.t("chem_finisher"))],
+            vec![
+                mat(Some("game/vial-phanta.png"), tx.t("phanta"), live(ml(ph))),
+                mat(Some("game/phanta.png"), tx.t("phanta_pill"), live(n_diluted_step)),
+            ],
         ),
     ];
     if e.heating < 1 {
@@ -1929,6 +2213,33 @@ mod tests {
         assert!(two.steps[3].detail.contains("4.0 mL"), "{}", two.steps[3].detail);
         assert!(one.steps[4].detail.contains("5.0 mL"), "{}", one.steps[4].detail);
         assert!(two.steps[4].detail.contains("10.0 mL"), "{}", two.steps[4].detail);
+        assert!(one.steps[4].materials.iter().any(|m| m.label == "미생물" && m.amount.contains("5.0 mL")));
+        assert!(two.steps[4].materials.iter().any(|m| m.amount.contains("10.0 mL")));
+    }
+
+    #[test]
+    fn steps_list_the_machine_and_the_materials() {
+        let o = dream(&d(1.0, 0.0, 0.0), &FULL, &ko());
+        assert_eq!(o.steps[0].machines[0].icon, Some("game/chem-blender.png"));
+        assert_eq!(o.steps[0].machines[1].icon, Some("game/chem-scan.png"));
+        assert!(o.steps[0].materials.iter().any(|m| m.icon == Some("game/dream-cap.png") && m.amount.contains("보통")));
+        assert_eq!(o.steps[1].machines[0].icon, Some("game/chem-heater.png"));
+        assert!(o.steps[1].materials.iter().any(|m| m.label == "알코올" && m.amount.contains("110.0 mL")));
+        assert!(o.steps[1].materials.iter().any(|m| m.label == "미니 알코올 병" && m.amount.contains("157.1")));
+        assert_eq!(o.steps[2].machines[0].label, "가열판");
+        assert!(o.steps[3].materials.iter().any(|m| m.amount.contains("2.0 mL")));
+        assert!(o.steps[4].materials.iter().any(|m| m.label == "코튼 천"));
+        assert_eq!(o.steps[5].machines[0].icon, Some("game/chem-evaporator.png"));
+        assert_eq!(o.steps[6].machines[0].icon, Some("game/chem-finisher-ico.png"));
+        assert!(o.steps[6].materials.iter().any(|m| m.amount.contains("11.0 mL")));
+        let en = dream(&d(1.0, 0.0, 0.0), &FULL, &Tx::en());
+        assert_eq!(en.steps[0].machines[0].label, "Blender");
+        assert!(en.steps[1].materials.iter().any(|m| m.label == "Alcohol"));
+        let nom = nomore(&nom(2.0, 0.0, 0.0), &FULL, &ko());
+        assert!(nom.steps[0].materials.iter().any(|m| m.icon == Some("game/dream-cap.png")));
+        assert_eq!(nom.steps[0].children[0].machines[0].icon, Some("game/chem-blender.png"));
+        assert!(nom.steps[0].children[1].materials.iter().any(|m| m.amount.contains("220.0 mL")));
+        assert_eq!(nom.steps.last().unwrap().machines[0].icon, Some("game/chem-finisher-ico.png"));
     }
 
     #[test]
@@ -2105,6 +2416,10 @@ mod tests {
             for s in steps {
                 v.push(s.title.clone());
                 v.push(s.detail.clone());
+                for u in s.machines.iter().chain(s.materials.iter()) {
+                    v.push(u.label.clone());
+                    v.push(u.amount.clone());
+                }
                 push_steps(v, &s.children);
             }
         }

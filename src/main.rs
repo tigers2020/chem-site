@@ -470,12 +470,68 @@ fn marked_text(text: String) -> AnyView {
     }
 }
 
+/// 설명 오른쪽의 기계 아이콘.
+#[component]
+fn MachineIcons(items: Signal<Vec<Used>>) -> impl IntoView {
+    view! {
+        {move || {
+            let macs = items.get();
+            (!macs.is_empty()).then(|| view! {
+                <span class="step-macs">
+                    {macs.into_iter().map(|u| {
+                        let src = u.icon.unwrap_or("");
+                        let title = u.label.clone();
+                        let alt = u.label.clone();
+                        let name = u.label;
+                        view! {
+                            <span class="step-mac" title=title>
+                                <img class="px" src=src width="40" height="32" alt=alt />
+                                <span class="step-mac-name">{name}</span>
+                            </span>
+                        }
+                    }).collect_view()}
+                </span>
+            })
+        }}
+    }
+}
+
+/// 단계에서 쓰는 재료. 수량은 설명과 같이 입력에 따라 바뀐다.
+#[component]
+fn MaterialChips(items: Signal<Vec<Used>>) -> impl IntoView {
+    view! {
+        {move || {
+            let mats = items.get();
+            (!mats.is_empty()).then(|| view! {
+                <span class="step-mats">
+                    {mats.into_iter().map(|u| {
+                        let icon = u.icon;
+                        let label = u.label;
+                        let amount = u.amount;
+                        view! {
+                            <span class="step-mat">
+                                {icon.map(|src| view! { <img class="px" src=src width="28" height="22" alt="" /> })}
+                                <span class="mat-name">{label}</span>
+                                {(!amount.is_empty()).then(|| view! {
+                                    <span class="mat-amt">{marked_text(amount)}</span>
+                                })}
+                            </span>
+                        }
+                    }).collect_view()}
+                </span>
+            })
+        }}
+    }
+}
+
 /// 체크 한 칸. 제목·설명은 신호라서 숫자를 다시 써도 체크박스 DOM은 그대로다.
 #[component]
 fn CheckRow(
     title: Signal<String>,
     detail: Signal<String>,
     temp: Signal<Option<&'static str>>,
+    machines: Signal<Vec<Used>>,
+    materials: Signal<Vec<Used>>,
     index: usize,
     number: usize,
     checked: RwSignal<Vec<bool>>,
@@ -497,10 +553,16 @@ fn CheckRow(
                     {move || now.get().then(|| view! {
                         <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
                     })}
-                    <b>{move || title.get()}</b>
-                    {move || temp.get().map(|t| view! { <span class="temp">{t}</span> })}
-                    <br />
-                    <span class="detail">{move || marked_text(detail.get())}</span>
+                    <span class="step-line">
+                        <span class="step-copy">
+                            <b>{move || title.get()}</b>
+                            {move || temp.get().map(|t| view! { <span class="temp">{t}</span> })}
+                            <br />
+                            <span class="detail">{move || marked_text(detail.get())}</span>
+                        </span>
+                        <MachineIcons items=machines />
+                    </span>
+                    <MaterialChips items=materials />
                 </span>
             </label>
         </li>
@@ -516,6 +578,12 @@ fn step_detail(steps: Memo<Vec<Step>>, ord: usize) -> Signal<String> {
 fn step_temp(steps: Memo<Vec<Step>>, ord: usize) -> Signal<Option<&'static str>> {
     Signal::derive(move || steps.with(|s| s.get(ord).and_then(|st| st.temp)))
 }
+fn step_machines(steps: Memo<Vec<Step>>, ord: usize) -> Signal<Vec<Used>> {
+    Signal::derive(move || steps.with(|s| s.get(ord).map(|st| st.machines.clone()).unwrap_or_default()))
+}
+fn step_materials(steps: Memo<Vec<Step>>, ord: usize) -> Signal<Vec<Used>> {
+    Signal::derive(move || steps.with(|s| s.get(ord).map(|st| st.materials.clone()).unwrap_or_default()))
+}
 fn child_title(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<String> {
     Signal::derive(move || steps.with(|s| {
         s.get(ord).and_then(|st| st.children.get(j)).map(|c| c.title.clone()).unwrap_or_default()
@@ -529,6 +597,16 @@ fn child_detail(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<String> 
 fn child_temp(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<Option<&'static str>> {
     Signal::derive(move || steps.with(|s| {
         s.get(ord).and_then(|st| st.children.get(j)).and_then(|c| c.temp)
+    }))
+}
+fn child_machines(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<Vec<Used>> {
+    Signal::derive(move || steps.with(|s| {
+        s.get(ord).and_then(|st| st.children.get(j)).map(|c| c.machines.clone()).unwrap_or_default()
+    }))
+}
+fn child_materials(steps: Memo<Vec<Step>>, ord: usize, j: usize) -> Signal<Vec<Used>> {
+    Signal::derive(move || steps.with(|s| {
+        s.get(ord).and_then(|st| st.children.get(j)).map(|c| c.materials.clone()).unwrap_or_default()
     }))
 }
 
@@ -553,6 +631,8 @@ fn StepSlot(
                 title=step_title(steps, ord)
                 detail=step_detail(steps, ord)
                 temp=step_temp(steps, ord)
+                machines=step_machines(steps, ord)
+                materials=step_materials(steps, ord)
                 index=index
                 number=number
                 checked=checked
@@ -565,6 +645,8 @@ fn StepSlot(
         };
         let title = step_title(steps, ord);
         let detail = step_detail(steps, ord);
+        let machines = step_machines(steps, ord);
+        let materials = step_materials(steps, ord);
         let idle = Signal::derive(|| false);
         view! {
             <li class="group" class:done=done class:now=move || now.get()>
@@ -582,9 +664,15 @@ fn StepSlot(
                         {move || now.get().then(|| view! {
                             <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
                         })}
-                        <b>{move || title.get()}</b>
-                        <br />
-                        <span class="detail">{move || marked_text(detail.get())}</span>
+                        <span class="step-line">
+                            <span class="step-copy">
+                                <b>{move || title.get()}</b>
+                                <br />
+                                <span class="detail">{move || marked_text(detail.get())}</span>
+                            </span>
+                            <MachineIcons items=machines />
+                        </span>
+                        <MaterialChips items=materials />
                     </span>
                 </label>
                 <ol class="steps sub">
@@ -593,6 +681,8 @@ fn StepSlot(
                             title=child_title(steps, ord, j)
                             detail=child_detail(steps, ord, j)
                             temp=child_temp(steps, ord, j)
+                            machines=child_machines(steps, ord, j)
+                            materials=child_materials(steps, ord, j)
                             index=child_start + j
                             number=j + 1
                             checked=checked

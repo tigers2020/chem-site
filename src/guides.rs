@@ -5,9 +5,21 @@
 use crate::{use_tx, TxText};
 use leptos::prelude::*;
 
+#[derive(Clone, Copy)]
 struct FeedIcon {
     src: &'static str,
     label: TxText,
+}
+
+struct GuideStep {
+    head: TxText,
+    detail: TxText,
+    machines: Vec<FeedIcon>,
+    materials: Vec<FeedIcon>,
+}
+
+fn guide_step(head: TxText, detail: TxText, machines: Vec<FeedIcon>, materials: Vec<FeedIcon>) -> GuideStep {
+    GuideStep { head, detail, machines, materials }
 }
 
 struct FishCard {
@@ -401,7 +413,7 @@ fn GuideShell(
     blurb: TxText,
     icon: &'static str,
     note: TxText,
-    steps: Vec<(TxText, TxText)>,
+    steps: Vec<GuideStep>,
     tips: Vec<TxText>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
@@ -426,7 +438,11 @@ fn GuideShell(
             </div>
             <p class="say">{move || tx.with(|t| note(t))}</p>
             <ol class="steps">
-                {steps.into_iter().enumerate().map(|(i, (head, detail))| {
+                {steps.into_iter().enumerate().map(|(i, step)| {
+                    let head = step.head;
+                    let detail = step.detail;
+                    let machines = step.machines;
+                    let materials = step.materials;
                     let done = Signal::derive(move || checked.with(|c| c.get(i).copied().unwrap_or(false)));
                     let now = Signal::derive(move || {
                         checked.with(|c| {
@@ -434,6 +450,8 @@ fn GuideShell(
                                 && !c.get(i).copied().unwrap_or(false)
                         })
                     });
+                    let show_mac = !machines.is_empty();
+                    let show_mat = !materials.is_empty();
                     view! {
                         <li class:done=move || done.get() class:now=move || now.get()>
                             <label>
@@ -448,9 +466,41 @@ fn GuideShell(
                                     {move || now.get().then(|| view! {
                                         <span class="now-tag">{move || tx.with(|t| t.s("지금 할 일", "Do this now"))}</span>
                                     })}
-                                    <b>{move || tx.with(|t| head(t))}</b>
-                                    <br />
-                                    <span class="detail">{move || tx.with(|t| detail(t))}</span>
+                                    <span class="step-line">
+                                        <span class="step-copy">
+                                            <b>{move || tx.with(|t| head(t))}</b>
+                                            <br />
+                                            <span class="detail">{move || tx.with(|t| detail(t))}</span>
+                                        </span>
+                                        {show_mac.then(|| view! {
+                                            <span class="step-macs">
+                                                {machines.into_iter().map(|m| {
+                                                    let src = m.src;
+                                                    let label = m.label;
+                                                    view! {
+                                                        <span class="step-mac">
+                                                            <img class="px" src=src width="40" height="32" alt="" />
+                                                            <span class="step-mac-name">{move || tx.with(|t| label(t))}</span>
+                                                        </span>
+                                                    }
+                                                }).collect_view()}
+                                            </span>
+                                        })}
+                                    </span>
+                                    {show_mat.then(|| view! {
+                                        <span class="step-mats">
+                                            {materials.into_iter().map(|m| {
+                                                let src = m.src;
+                                                let label = m.label;
+                                                view! {
+                                                    <span class="step-mat">
+                                                        <img class="px" src=src width="28" height="22" alt="" />
+                                                        <span class="mat-name">{move || tx.with(|t| label(t))}</span>
+                                                    </span>
+                                                }
+                                            }).collect_view()}
+                                        </span>
+                                    })}
                                 </span>
                             </label>
                         </li>
@@ -698,48 +748,60 @@ fn JunkRoster() -> impl IntoView {
 /// 고물상 / Junker · scavenger + furnace loop (specialization still WIP).
 #[component]
 pub fn JunkPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
-        (
+    let steps = vec![
+        guide_step(
             |t| t.s("스크랩 공급부터 잡기", "Secure a scrap supply"),
             |t| t.s(
                 "인트로 2일차 Junker 방문(도매 할인)과 5일차 스캐빈저 스크랩 거래를 챙기세요. 하층 손님 중 Junker는 스크랩 3~4, 전선·필라멘트·전자부품을 팝니다.",
                 "Take the Day-2 Junker intro visit (wholesale discount) and the Day-5 scavenger scrap trade. Lower-Level Junkers sell 3–4 Scrap Metal plus wire, filament and electronics.",
             ),
+            vec![],
+            vec![JUNK_SCRAP, JUNK_WIRE, JUNK_ELEC],
         ),
-        (
+        guide_step(
             |t| t.s("용광로와 전원 준비", "Set up the Furnace and power"),
             |t| t.s(
                 "용광로를 두고 Energy Cell(또는 전력)을 넣으세요. 전원·출력 칸이 막히면 밤새 아무 것도 안 나옵니다.",
                 "Place a Furnace and fit an Energy Cell (or grid power). No power or a blocked output means nothing overnight.",
             ),
+            vec![JUNK_FURNACE],
+            vec![],
         ),
-        (
+        guide_step(
             |t| t.s("정크 → 스크랩 (모듈 밤)", "Junk → scrap (module night)"),
             |t| t.s(
                 "Furnace Module (Junk Processing)를 끼우고 정크 6개를 넣으세요. 그 밤에는 일반 제련 레시피를 비워 두세요. 모듈은 6 Junk → 4 Scrap Metal입니다.",
                 "Install Furnace Module (Junk Processing) and load 6 Junk. Leave normal smelting empty that night. The module turns 6 Junk into 4 Scrap Metal.",
             ),
+            vec![JUNK_FURNACE],
+            vec![JUNK_SCRAP],
         ),
-        (
+        guide_step(
             |t| t.s("스크랩 → 잉곳 (제련 밤)", "Scrap → ingot (smelt night)"),
             |t| t.s(
                 "스크랩 금속 2개(또는 광석 2개)를 넣고 하룻밤 돌리세요. 광석이 순도가 더 높습니다. Flux는 순도를 올릴 때만 쓰세요.",
                 "Load two Scrap Metal (or two Metal Ore) and sleep. Ore makes a higher-purity ingot. Use Flux only when the purity upgrade is worth it.",
             ),
+            vec![JUNK_FURNACE],
+            vec![JUNK_SCRAP, JUNK_INGOT, JUNK_FLUX],
         ),
-        (
+        guide_step(
             |t| t.s("덤프 툴 챙기고 수색", "Pack scav tools, then dump"),
             |t| t.s(
                 "애프터아워에 Flashlight(부상↓)·Scav Scanner(더블 룻)·Plasma Cutter(+스크랩 10%)·Wire Cutter/Screwdriver를 Toolbox에 넣고 덤프를 도세요. 기본 시도 5회.",
                 "After hours, pack Flashlight (injury↓), Scav Scanner (double loot), Plasma Cutter (+10% scrap), Wire Cutter/Screwdriver in a Toolbox, then dump. Base 5 attempts.",
             ),
+            vec![JUNK_FLASH, JUNK_SCAN, JUNK_PLASMA, JUNK_WIRECUT, JUNK_DRIVER],
+            vec![JUNK_TOOLBOX, JUNK_SCRAP],
         ),
-        (
+        guide_step(
             |t| t.s("재료 손님에게 팔기", "Sell to material buyers"),
             |t| t.s(
                 "잉곳·스크랩·전선·필라멘트를 재료 손님/제작 루프에 넘기세요. 물질(Substance)을 사 가려는 Junker에게는 싸게 넘기지 말고 여유 분만 파세요.",
                 "Feed ingots, scrap, wire and filament into crafting or material buyers. Junkers also buy substances cheap — only sell surplus.",
             ),
+            vec![],
+            vec![JUNK_INGOT, JUNK_SCRAP, JUNK_WIRE, GUN_FILAMENT],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -783,48 +845,61 @@ pub fn JunkPage() -> impl IntoView {
 /// 양식업자 / Aquafarmer.
 #[component]
 pub fn AquaPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
-        (
+    let tilapia = FeedIcon { src: "game/fish-tilapia.png", label: |t| t.s("틸라피아", "Tilapia") };
+    let steps = vec![
+        guide_step(
             |t| t.s("RAS 배치와 전원", "Place the RAS and power it"),
             |t| t.s(
                 "시작 시 Shabby RAS 2대(각각 물탱크·Energy Cell 50)를 두세요. 물이 부족하면 알·치어가 죽습니다. Ghostwater 주전자 2개가 따라옵니다.",
                 "Place the two Shabby RAS units (each with a water tank and a 50-charge Energy Cell). Low water kills roe and fry. You also get two Ghostwater jugs.",
             ),
+            vec![],
+            vec![tilapia],
         ),
-        (
+        guide_step(
             |t| t.s("암수·알 넣기", "Stock the pair and roe"),
             |t| t.s(
                 "성어 암수 틸라피아와 수정란을 탱크에 넣으세요. 같은 종 수컷이 있어야 알이 수정됩니다.",
                 "Put the adult male and female Tilapia plus the fertilized roe in a tank. A fed adult male of the same species fertilizes plain roe.",
             ),
+            vec![],
+            vec![tilapia],
         ),
-        (
+        guide_step(
             |t| t.s("사료 디스펜서 채우기", "Fill the feed dispenser"),
             |t| t.s(
                 "Industrial Fish Feed를 디스펜서에 넣으세요. 배고픈 잡식/육식어는 알·치어·작은 고기를 잡아먹습니다. Gutterflow Pellet은 싸지만 잡식만 먹고, 일반 틸라피아는 펠릿 비중이 25%를 넘으면 고기 등급이 망가집니다.",
                 "Load Industrial Fish Feed. Hungry omnivores/carnivores eat roe, fry and small fish. Gutterflow Pellets are cheap and omnivore-only; on normal Tilapia, over 25% pellets taints meat grade.",
             ),
+            vec![],
+            vec![FEED_INDUSTRIAL, FEED_PELLET, FEED_MEAT],
         ),
-        (
+        guide_step(
             |t| t.s("성장 단계 보기", "Watch the life stages"),
             |t| t.s(
                 "틸라피아: 알(0) → 치어(1) → 유어 50 g(3) → 아성어 200 g(5) → 성어 450 g(8) → 노령 600 g(13). 27일부터 매일 50% 노환 사망 굴림.",
                 "Tilapia: roe (0) → fry (1) → juvenile 50 g (3) → adolescent 200 g (5) → adult 450 g (8) → elder 600 g (13). From day 27 each night has a 50% old-age death roll.",
             ),
+            vec![],
+            vec![tilapia, FEED_INDUSTRIAL],
         ),
-        (
+        guide_step(
             |t| t.s("번식 루프", "Run the breeding loop"),
             |t| t.s(
                 "포만 성어 암컷은 밤마다 15%로 알을 낳습니다. 포만 수컷이 있으면 수정 → 다음날 치어. 번식 스톡은 Marking Pen으로 표시하고 Auto Butcher의 Keep breeders를 켜세요.",
                 "A fed adult female has a 15% nightly chance to lay roe. A fed male fertilizes it, then fry hatch next day. Mark breeders and enable Auto Butcher Keep breeders.",
             ),
+            vec![],
+            vec![tilapia],
         ),
-        (
+        guide_step(
             |t| t.s("도축과 판매", "Butcher and sell"),
             |t| t.s(
                 "칼로리 순으로 Large/보통/Small/Tiny 필렛이 나오고, 25 kcal 이상 남으면 Fish Scrap 1. Kitchen Knife로 산 고기→사체→필렛. Gutter Tilapia는 오염을 먹지만 고기 효율은 낮습니다.",
                 "Calories split into Large/normal/Small/Tiny fillets; ≥25 kcal left makes one Fish Scrap. Knife: live → carcass → fillets. Gutter Tilapia cleans contaminants but yields less meat.",
             ),
+            vec![],
+            vec![tilapia, FEED_MEAT],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -864,48 +939,61 @@ pub fn AquaPage() -> impl IntoView {
 /// 쥐 사육사 / Rat Wrangler.
 #[component]
 pub fn RatPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
-        (
+    let rat = FeedIcon { src: "game/rat-adult.png", label: |t| t.s("쥐", "Rat") };
+    let steps = vec![
+        guide_step(
             |t| t.s("케이지에 쥐와 먹이", "Cage, rats and food"),
             |t| t.s(
                 "케이지에 쥐 6마리와 Livestock Feed Dispenser를 확인하세요. 디스펜서 목표 포만은 기본 85%(약 425/500). 배가 400 아래로 오래 가면 성장이 죽습니다.",
                 "Confirm six rats and the Livestock Feed Dispenser in the cage. Default feed-to is 85% (~425/500). Hunger under 400 slows growth.",
             ),
+            vec![],
+            vec![rat, RAT_FEED_PILK, RAT_FEED_NUTRI],
         ),
-        (
+        guide_step(
             |t| t.s("암수·번식 표시", "Sex check and mark breeders"),
             |t| t.s(
                 "암수 3쌍인지 보고, 남길 번식쌍에 Marking Pen을 쓰세요. 생후 3일부터 번식 가능. 임신 3밤, 한배 약 3마리(±1).",
                 "Confirm three pairs and mark keepers with the Marking Pen. Mature from day 3. Pregnancy lasts 3 nights; litter about 3 (±1).",
             ),
+            vec![],
+            vec![rat, RAT_TOOL_SERUM],
         ),
-        (
+        guide_step(
             |t| t.s("밀도·위생 관리", "Control crowding and hygiene"),
             |t| t.s(
                 "성체 기준 30칸 케이지에 6마리면 이미 밀집 1단계(>55%). 70%/90%에서 약한 개체를 죽일 수 있습니다. 분변·사체가 25%를 넘기 전에 Cleaner Robot으로 치우세요.",
                 "Six adults in a 30-cell cage already hit crowding tier 1 (>55%). At 70%/90% they can kill lighter cage-mates. Clear feces/corpses before 25% with a Cleaner Robot.",
             ),
+            vec![],
+            vec![rat],
         ),
-        (
+        guide_step(
             |t| t.s("케이지 확장·수리", "Expand and repair the cage"),
             |t| t.s(
                 "기본 10×3, 내구 100. 금속 잉곳을 올려 행을 늘리면(최대 10×8) 내구 최대치 +20. 스크랩으로 최대치의 50%를 수리. 내구 20 미만이면 탈출 위험이 생깁니다.",
                 "Starts 10×3 at 100 durability. Drop a metal ingot to add a row (up to 10×8, +20 max durability). Scrap repairs 50% of max. Below 20 durability, escapes begin.",
             ),
+            vec![],
+            vec![JUNK_INGOT, JUNK_SCRAP],
         ),
-        (
+        guide_step(
             |t| t.s("도축", "Butcher"),
             |t| t.s(
                 "Meat Cleaver: 산 쥐에 한 번(사망), 사체에 한 번(분할). Auto Butcher는 무게(기본 ≥400 g) 또는 나이로 자르고, Keep breeders·병든 개체 도태를 켤 수 있습니다. 산출: 400 g→Raw Meat, 나머지 200/100 g 조각.",
                 "Meat Cleaver: once on a live rat (kill), once on the carcass (cuts). Auto Butcher can use weight (default ≥400 g) or age, with Keep breeders. Yield: one Raw Meat per 400 g, then 200/100 g pieces.",
             ),
+            vec![RAT_TOOL_CLEAVER],
+            vec![rat, RAT_FEED_DANGER],
         ),
-        (
+        guide_step(
             |t| t.s("함정으로 보충", "Top up with traps"),
             |t| t.s(
                 "Mouse Trap(50 cr)에 Processed Cheese를 넣으면 밤마다 50%로 생후 3~7일 쥐를 잡습니다. 빈 함정은 1%. 치즈는 성공 시 소비, 실패 시 25%로 사라집니다.",
                 "A Mouse Trap (50 cr) with Processed Cheese has a 50% nightly catch (ages 3–7). Empty traps are 1%. Cheese is used on a catch, and 25% of misses still eat it.",
             ),
+            vec![RAT_TOOL_TRAP],
+            vec![RAT_FEED_CHEESE, rat],
         ),
     ];
     let tips: Vec<TxText> = vec![
@@ -1155,48 +1243,61 @@ fn GunRoster() -> impl IntoView {
 /// 총기공 / Gunsmith · 3D print + permit loop.
 #[component]
 pub fn GunPage() -> impl IntoView {
-    let steps: Vec<(TxText, TxText)> = vec![
-        (
+    let printer = FeedIcon { src: "game/gun-printer.png", label: |t| t.s("3D Printer", "3D Printer") };
+    let steps = vec![
+        guide_step(
             |t| t.s("프린터 전원·칩", "Power and chip the printer"),
             |t| t.s(
                 "3D Printer 상태를 보고 Energy Cell을 넣으세요. 칩이 제품·재료·필요 모듈을 정합니다. 시작기는 Shabby에 Eco+Corrupted가 끼어 있을 수 있습니다.",
                 "Check the 3D Printer, seat an Energy Cell, then insert a chip — it picks the product, materials and modules. Starters can be Shabby with stuck Eco + Corrupted modules.",
             ),
+            vec![printer],
+            vec![GUN_FILAMENT],
         ),
-        (
+        guide_step(
             |t| t.s("재료 넣고 밤새 인쇄", "Load materials and print overnight"),
             |t| t.s(
                 "Filament / Scrap / Ingot과 출력 공간을 맞춘 뒤 밤을 넘기세요. 큰 작업은 진행도가 높아 여러 밤이 걸립니다. 멈추면 칩·수량·모듈·전력·공간을 다시 보세요.",
                 "Load filament, scrap or ingots and leave output room, then wait nights. High progress jobs span multiple nights. If it stalls, recheck chip, amounts, modules, power and space.",
             ),
+            vec![printer, GUN_METAL, GUN_CNC],
+            vec![GUN_FILAMENT, JUNK_SCRAP, JUNK_INGOT],
         ),
-        (
+        guide_step(
             |t| t.s("프레임은 Gun Part로 조립", "Assemble frames with Gun Parts"),
             |t| t.s(
                 "Nestfire/Ironcraft 프레임은 총이 아닙니다. 인벤에서 Gun Part를 프레임에 쓰면 둘 다 소모되고 완성총이 나옵니다. 탄창으로는 안 됩니다.",
                 "Nestfire/Ironcraft frames are not guns. Use a Gun Part on the frame in inventory — both are consumed and the firearm appears. Magazines will not assemble it.",
             ),
+            vec![],
+            vec![GUN_PARTS],
         ),
-        (
+        guide_step(
             |t| t.s("분해·수리", "Salvage and refurbish"),
             |t| t.s(
                 "쓸모없는 일반 총에 Screwdriver → Gun Parts. 남길 총에는 Parts로 컨디션 1단계 시도(Poor→Fair→Good→Excellent). 반복할수록 성공률이 오릅니다.",
                 "Screwdriver on an unwanted ordinary gun → Gun Parts. Parts on a keeper try one condition step (Poor→Fair→Good→Excellent). Repeats raise the success chance.",
             ),
+            vec![GUN_DRIVER],
+            vec![GUN_PARTS],
         ),
-        (
+        guide_step(
             |t| t.s("모드 장착·주문 맞추기", "Fit mods for orders"),
             |t| t.s(
                 "슬롯: Stock·Rail·Magazine·Underbarrel·Barrel·Special×3. 구경만 같다고 탄창이 맞는 건 아닙니다. 주문은 Firepower 등 수치가 ‘초과’여야 하고, 같은 값은 실패입니다.",
                 "Slots: Stock, Rail, Magazine, Underbarrel, Barrel, Special×3. Matching caliber alone does not prove a mag fits. Order stats must be strictly above the number — equal fails.",
             ),
+            vec![],
+            vec![GUN_MAG22, GUN_MAG10, GUN_PARTS],
         ),
-        (
+        guide_step(
             |t| t.s("허가증·손님", "Permits and buyers"),
             |t| t.s(
                 "허가증을 쇼케이스에 두면 총기 손님 확률이 오릅니다. Lower는 기본, 용병은 중급, Upper는 고급을 요구합니다. ‘베스트’ 주문은 시세+50%.",
                 "Displaying a permit raises gun-buyer odds. Lower Levels want basics, mercenaries mid-tier, Upper Levels high-tier. “Best gun” orders pay market +50%.",
             ),
+            vec![],
+            vec![GUN_PERMIT],
         ),
     ];
     let tips: Vec<TxText> = vec![
