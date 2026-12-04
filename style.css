@@ -168,7 +168,11 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
 .fish-item.on {
   border-color: var(--cyan); background: #102624;
 }
-.fish-ico { width: 88px; height: 50px; }
+.fish-ico {
+  width: 88px; height: 50px;
+  object-fit: contain; object-position: center;
+  image-rendering: pixelated;
+}
 .fish-name {
   font-family: var(--ui); font-size: 13px; color: var(--mint);
   -webkit-font-smoothing: none; text-align: center;
