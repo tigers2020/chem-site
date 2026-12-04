@@ -23,21 +23,26 @@ if (Select-String -Path (Join-Path $root 'dist_release\index.html') -Pattern 'au
 
 Step '2/5 DGX Spark 찾기'
 $ssh = 'ssh'; $scp = 'scp'
-$opts = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6')
+$opts = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8')
+# NVIDIA Sync 호스트를 먼저 본다 (User=tigers2020 + nvsync.key).
+$prefer = @('DGX_Spark', 'dgx_spark', 'tigers2020@spark-4a04.local', 'tigers2020@spark-4a04')
 if ($HostAlias -eq "") {
     $cfg = Join-Path $env:USERPROFILE '.ssh\config'
-    if (-not (Test-Path $cfg)) { Fail "~/.ssh/config 없음 → deploy_dgx.bat <사용자@주소> 로 실행" }
-    $cands = Select-String -Path $cfg -Pattern '^\s*Host\s+(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value -split '\s+' } |
-        Where-Object { $_ -and $_ -notmatch '[\*\?!]' } | Select-Object -Unique
+    $cands = @()
+    if (Test-Path $cfg) {
+        $cands = Select-String -Path $cfg -Pattern '^\s*Host\s+(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value -split '\s+' } |
+            Where-Object { $_ -and $_ -notmatch '[\*\?!]' } | Select-Object -Unique
+    }
+    $cands = @($prefer + $cands) | Select-Object -Unique
     Write-Host "후보: $($cands -join ', ')"
     $found = @()
     foreach ($h in $cands) {
-        $info = & $ssh @opts $h "uname -m; nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1; hostname" 2>$null
+        $info = & $ssh @opts $h "uname -m; hostname; nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1" 2>$null
         $txt = ($info -join ' ')
-        Write-Host ("  {0,-20} {1}" -f $h, $(if ($txt) { $txt } else { '(접속 안 됨)' }))
-        if ($txt -match 'aarch64' -and $txt -match 'GB10|DGX|Spark') { $found += $h }
+        Write-Host ("  {0,-36} {1}" -f $h, $(if ($txt) { $txt } else { '(접속 안 됨)' }))
+        if ($txt -match 'aarch64' -and ($txt -match 'GB10|DGX|Spark|spark-')) { $found += $h }
     }
-    if ($found.Count -ne 1) { Fail "DGX Spark 로 보이는 호스트가 $($found.Count)개 → deploy_dgx.bat <별칭> 으로 지정해서 다시 실행" }
+    if ($found.Count -eq 0) { Fail "DGX Spark SSH 실패 → deploy_dgx.bat DGX_Spark 또는 tigers2020@spark-4a04.local" }
     $HostAlias = $found[0]
 }
 # 이름 해석이 안 되면 mDNS(.local) 로도 시도
@@ -49,7 +54,7 @@ foreach ($h in @($HostAlias, "$HostAlias.local")) {
     if ($LASTEXITCODE -eq 0) { $HostAlias = $h; break }
     $HostAlias = $null
 }
-if (-not $HostAlias) { Fail "SSH 키 접속 실패: $($tried -join ', ')" }
+if (-not $HostAlias) { Fail "SSH 키 접속 실패: $($tried -join ', ') — NVIDIA Sync 키/계정(tigers2020) 확인" }
 Write-Host "대상: $HostAlias"
 
 Step '3/5 파일 복사'
