@@ -7,7 +7,6 @@ license = "MIT"
 
 [dependencies]
 leptos = { version = "0.8", features = ["csr"] }
-console_error_panic_hook = "0.1"
 web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlInputElement"] }
 
 [profile.release]

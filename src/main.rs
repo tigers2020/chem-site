@@ -8,7 +8,6 @@ use i18n::{decode_overrides, encode_overrides, Lang, Tx};
 use leptos::prelude::*;
 
 fn main() {
-    console_error_panic_hook::set_once();
     leptos::mount::mount_to_body(App);
 }
 
@@ -179,11 +178,17 @@ fn App() -> impl IntoView {
         <div class="page home-page" style:display=move || if section.get() == Section::Home { "block" } else { "none" }>
             <header class="home-hero">
                 <div class="home-hero-media" aria-hidden="true">
-                    <img class="home-hero-img" src="game/hero.jpg" alt="" />
+                    <picture>
+                        <source srcset="game/hero.webp" type="image/webp" />
+                        <img class="home-hero-img" src="game/hero.jpg" alt="" width="1920" height="620" decoding="async" fetchpriority="high" />
+                    </picture>
                 </div>
                 <div class="home-hero-veil" aria-hidden="true"></div>
                 <div class="home-hero-copy">
-                    <img class="home-logo" src="game/logo.png" width="220" height="220" alt="Probably Stolen" />
+                    <picture>
+                        <source srcset="game/logo.webp" type="image/webp" />
+                        <img class="home-logo" src="game/logo.png" width="220" height="215" alt="Probably Stolen" decoding="async" fetchpriority="high" />
+                    </picture>
                     <p class="sub">{move || tx.with(|t| t.s(
                         "화학·양조·수경 계산과 고물·양식·쥐·총기 단계 가이드를 나눠 두었습니다. 버튼을 누르면 그 페이지로 가고, 위의 메뉴로 돌아옵니다.",
                         "Calculators for chemistry, brewing and hydroponics, plus step guides for junker, aquafarmer, rat wrangler and gunsmith. Open one with a button, and come back with the menu above.",
