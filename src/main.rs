@@ -1661,7 +1661,8 @@ fn NightPage(equip: Memo<Equip>) -> impl IntoView {
     }, &equip.get(), &tx.get()));
     let inputs = view! {
         <div class="fields">
-            <Field label=|t| tr!(t, "{} 개수", "{} count", t.t("nightmare_cap")) value=count unit=OPT_COUNT />
+            <Field label=|t| tr!(t, "{} 개수", "{} count", t.t("nightmare_cap")) value=count unit=OPT_COUNT
+                hint=|t| t.s("집어 든 캡 머시 15.0 mL (손실 전). 기준 18 mL에 생산 +2 mL, 허약 −25%.", "Picked-up cap is 15.0 mL before blender loss. Base 18 mL, then production +2 mL and Weak −25%.") />
         </div>
         <details class="fold">
             <summary>{move || tx.with(|t| t.s("실측", "Measured"))}</summary>
@@ -1693,7 +1694,8 @@ fn CafPage(equip: Memo<Equip>) -> impl IntoView {
     }, &equip.get(), &tx.get()));
     let inputs = view! {
         <div class="fields">
-            <Field label=|t| tr!(t, "{} 개수", "{} count", t.t("coffee_bean")) value=count unit=OPT_COUNT />
+            <Field label=|t| tr!(t, "{} 개수", "{} count", t.t("coffee_bean")) value=count unit=OPT_COUNT
+                hint=|t| t.s("집어 든 콩은 머시 44.8 mL, 카페인 8.0 mL (손실 전). 기준 25.8 / 4.4에 생산 +10 / +2 mL, 강함 +25%.", "Picked-up bean is 44.8 mL mush and 8.0 mL caffeine before blender loss. Base 25.8 / 4.4, then production +10 / +2 mL and Potent +25%.") />
         </div>
         <details class="fold">
             <summary>{move || tx.with(|t| t.s("무게와 실측", "Weight and measured"))}</summary>

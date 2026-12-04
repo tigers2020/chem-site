@@ -218,8 +218,8 @@ fn evap_step(tx: &Tx) -> Step {
         tx.s("증발", "Evaporate"),
         tr!(
             tx,
-            "{}에 넣고 하룻밤 말리세요. {}과 {}과 {}를 합친 양이 0.1 mL보다 적어야 포장할 수 있습니다.",
-            "Dry it in the {} overnight. The {}, {} and {} together must be under 0.1 mL before you can package.",
+            "{}에 넣고 하룻밤 말리세요. {}과 {}과 {}를 합친 양이 0.1 mL 이하여야 포장할 수 있습니다.",
+            "Dry it in the {} overnight. The {}, {} and {} together must be 0.1 mL or less before you can package.",
             tx.t("evaporator"),
             tx.t("water"),
             tx.t("alcohol"),
@@ -478,9 +478,20 @@ pub fn dream(i: &DreamIn, e: &Equip, tx: &Tx) -> Output {
 
 // ───────────── ② Nightmare Dust ─────────────
 
-pub const NIGHT_MUSH: f64 = 18.0;
+/// 집어 든 악몽 캡 1개의 머시. 기준 18 mL에 악몽 모듈이 생산 +2 mL를 머시로 바꾸고, 허약이 ×0.75.
+pub const NIGHT_MUSH: f64 = 15.0;
 pub const NIGHT_PROT: f64 = 2.0;
 pub const NIGHT_MICROBE: f64 = 5.0;
+const NIGHT_MUSH_UL: i64 = 15_000;
+
+/// (블렌딩 후 머시, 단백질, 미생물) mL. 캡마다 AwayFromZero 로 손실을 반올림한 뒤 더한다.
+fn night_batch(count: f64, loss: f64) -> (f64, f64, f64) {
+    if count <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let ml = |ul: i64| blend_ul(ul, loss) as f64 * count / 1000.0;
+    (ml(NIGHT_MUSH_UL), ml((NIGHT_PROT * 1000.0) as i64), ml((NIGHT_MICROBE * 1000.0) as i64))
+}
 pub const NIGHT_ML: f64 = 4.0;
 pub const NIGHT_BASE: f64 = 36.0;
 
@@ -493,12 +504,9 @@ pub struct NightIn {
 
 pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
     let mut o = Output::default();
-    let keep = 1.0 - e.loss();
-    let mush_est = i.count * NIGHT_MUSH * keep;
+    let (mush_est, prot_caps, micro) = night_batch(i.count, e.loss());
     let mush = pick(i.mush_measured, mush_est);
-    let prot_caps = i.count * NIGHT_PROT * keep;
     let prot = pick(i.protein_measured, prot_caps);
-    let micro = i.count * NIGHT_MICROBE * keep;
     let alc = mush * DREAM_ALC;
     let extract = mush * DREAM_YIELD;
     let n = units(extract, NIGHT_ML);
@@ -507,6 +515,9 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
     o.reagents.push(line(m.clone(), ml(mush)));
     o.reagents.push(strong(tx.t("alcohol"), ml(alc)));
     o.reagents.push(strong(acid_or_base(tx), ml(prot)));
+    if i.count > 0.0 {
+        o.results.push(line(tx.s("캡 하나", "Each cap"), ml(NIGHT_MUSH)));
+    }
     o.results.push(line(tr!(tx, "생성 {}", "{} produced", tx.t("extract")), ml(extract)));
     grade_lines(&mut o, tx, e.purity(), n, NIGHT_BASE, tx.t("vial"));
     calibrate(&mut o, tx, "nightmare_mush", mush_est, i.mush_measured, i.count);
@@ -516,8 +527,9 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
             tx.s("블렌딩", "Blend"),
             tr!(
                 tx,
-                "{} {}개를 갈면 {}가 약 {} 나옵니다. {} {}와 {} {}가 들어 있습니다.",
-                "Blend {} × {} and you get about {} of {}. It holds {} of {} and {} of {}.",
+                "{}는 하나당 {}를 가지고 있습니다. {} {}개를 갈면 {}가 약 {} 나옵니다. {} {}와 {} {}가 들어 있습니다.",
+                "Each {} holds {}. Blend {} × {} and you get about {} of {}. It holds {} of {} and {} of {}.",
+                tx.t("nightmare_cap"), live(ml(NIGHT_MUSH)),
                 tx.t("nightmare_cap"), live(count_label(i.count)),
                 if tx.ko() { m.clone() } else { live(ml(mush)) },
                 if tx.ko() { live(ml(mush)) } else { m.clone() },
@@ -598,11 +610,45 @@ pub fn nightmare(i: &NightIn, e: &Equip, tx: &Tx) -> Output {
 // ───────────── ③ Caffeine Pill ─────────────
 
 pub const CAF_BEAN_G: f64 = 80.0;
-pub const CAF_MUSH: f64 = 25.8;
-pub const CAF_NATIVE: f64 = 4.4;
+/// 집어 든 80 g 콩의 머시·자체 카페인. 기준 25.84 / 4.4 mL에 생산 +10 / +2 mL, 강함 ×1.25.
+pub const CAF_MUSH: f64 = 44.8;
+pub const CAF_NATIVE: f64 = 8.0;
 pub const CAF_ALC: f64 = 0.75;
 pub const CAF_PROT: f64 = 8.0;
 pub const CAF_FAT: f64 = 8.0;
+
+/// 블렌더 전 콩 1개의 (머시, 자체 카페인, 지방, 단백질) μl.
+/// 상점·수확 콩은 SetCoffeeBeanComposition(80 g) 다음 ApplyFactoryGenetics("coffee_bean") 을 탄다.
+fn coffee_bean_ul(weight_g: f64) -> (i64, i64, i64, i64) {
+    if (weight_g - CAF_BEAN_G).abs() < 1e-6 {
+        return (
+            (CAF_MUSH * 1000.0) as i64,
+            (CAF_NATIVE * 1000.0) as i64,
+            (CAF_FAT * 1000.0) as i64,
+            (CAF_PROT * 1000.0) as i64,
+        );
+    }
+    let scale = weight_g as f32 / 50.0;
+    let trunc = |ml: f32| (f64::from(ml) * 1000.0) as i64;
+    let mut mush = trunc(16.15 * scale) + 10_000;
+    let mut caf = trunc(2.75 * scale) + 2_000;
+    mush = (mush as f64 * 1.25).round() as i64;
+    caf = (caf as f64 * 1.25).round() as i64;
+    (mush, caf, trunc(5.0 * scale), trunc(5.0 * scale))
+}
+
+/// (콩 수, 블렌딩 후 머시, 자체 카페인, 지방, 단백질) mL.
+fn coffee_batch(count: f64, weight_g: f64, loss: f64) -> (f64, f64, f64, f64, f64) {
+    let beans = if weight_g > 0.0 { weight_g / CAF_BEAN_G } else { count };
+    if beans <= 0.0 {
+        return (0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    let each = if weight_g > 0.0 && count > 0.0 { weight_g / count } else { CAF_BEAN_G };
+    let n = if weight_g > 0.0 && count > 0.0 { count } else { beans };
+    let (m, c, f, p) = coffee_bean_ul(each);
+    let ml = |ul: i64| blend_ul(ul, loss) as f64 * n / 1000.0;
+    (n, ml(m), ml(c), ml(f), ml(p))
+}
 pub const CAF_LIPO: f64 = 1.0 / 8.0;
 pub const CAF_YIELD: f64 = 0.75;
 pub const CAF_ML: f64 = 5.0;
@@ -620,16 +666,15 @@ pub struct CafIn {
 
 pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
     let mut o = Output::default();
-    let keep = 1.0 - e.loss();
-    let beans = if i.weight_g > 0.0 { i.weight_g / CAF_BEAN_G } else { i.count };
-    let mush_est = beans * CAF_MUSH * keep;
+    let (beans, mush_est, native_est, fat_est, prot_est) = coffee_batch(i.count, i.weight_g, e.loss());
+    let (_, held_mush, held_native, _, _) = coffee_batch(i.count, i.weight_g, 0.0);
     let mush = pick(i.mush_measured, mush_est);
-    let fat = pick(i.fat_measured, beans * CAF_FAT * keep);
-    let prot = pick(i.protein_measured, beans * CAF_PROT * keep);
+    let fat = pick(i.fat_measured, fat_est);
+    let prot = pick(i.protein_measured, prot_est);
     let lipo = fat * CAF_LIPO;
     let alc = mush * CAF_ALC;
-    // 콩 자체 Caffeine: Mush 실측이 있으면 Mush 비율로 환산 (4.4/25.8), 없으면 개수 기준
-    let native = if i.mush_measured > 0.0 { mush * CAF_NATIVE / CAF_MUSH } else { beans * CAF_NATIVE * keep };
+    // 콩 자체 카페인도 같이 갈린다. 머시 실측이 있으면 같은 비율로 환산한다.
+    let native = if i.mush_measured > 0.0 && mush_est > 0.0 { mush * native_est / mush_est } else { native_est };
     let caf = mush * CAF_YIELD + native;
     let n = units(caf, CAF_ML);
     let m = tx.t("coffee_mush");
@@ -639,6 +684,10 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
     o.reagents.push(strong(tx.t("lipobond"), ml(lipo)));
     o.reagents.push(strong(tx.t("alcohol"), ml(alc)));
     o.reagents.push(strong(acid_or_base(tx), ml(prot)));
+    if beans > 0.0 {
+        o.results.push(line(tx.s("콩 하나", "Each bean"), ml(held_mush / beans)));
+        o.results.push(line(tx.s("콩 하나 카페인", "Caffeine in each bean"), ml(held_native / beans)));
+    }
     o.results.push(line(tr!(tx, "생성 {}", "{} produced", tx.t("caffeine")), ml(caf)));
     grade_lines(&mut o, tx, e.purity(), n, CAF_BASE, pill.clone());
     calibrate(&mut o, tx, "coffee_mush", mush_est, i.mush_measured, i.count);
@@ -648,8 +697,10 @@ pub fn caffeine(i: &CafIn, e: &Equip, tx: &Tx) -> Output {
             tx.s("블렌딩", "Blend"),
             tr!(
                 tx,
-                "{} {}개를 갈면 {}가 약 {} 나옵니다. {}은 약 {}이고, {}은 약 {}입니다.",
-                "Blend {} × {} and you get about {} of {}. {} is about {}, and {} is about {}.",
+                "{}는 하나당 {}의 {}와 {}의 {}를 가지고 있습니다. {} {}개를 갈면 {}가 약 {} 나옵니다. {}은 약 {}이고, {}은 약 {}입니다.",
+                "Each {} holds {} of {} and {} of {}. Blend {} × {} and you get about {} of {}. {} is about {}, and {} is about {}.",
+                tx.t("coffee_bean"), live(ml(if beans > 0.0 { held_mush / beans } else { 0.0 })), tx.t("coffee_mush"),
+                live(ml(if beans > 0.0 { held_native / beans } else { 0.0 })), tx.t("caffeine"),
                 tx.t("coffee_bean"), live(count_label(i.count)),
                 if tx.ko() { m.clone() } else { live(ml(mush)) },
                 if tx.ko() { live(ml(mush)) } else { m.clone() },
@@ -940,7 +991,8 @@ pub fn nomore(i: &NomIn, e: &Equip, tx: &Tx) -> Output {
 // ───────────── ⑤ Phanta Pill ─────────────
 
 pub const PH_METH: f64 = 125.0;
-pub const PH_ACID: f64 = 28.0; // 안정제 125 mL를 없애는 양(0.1 mL 올림)
+/// 안정제 125 mL를 없애는 산. 게임은 μl 정수로 27.888 mL이고, 화면은 0.1 mL 올림.
+pub const PH_ACID: f64 = 27.9;
 pub const PH_RED: f64 = 0.75;
 pub const PH_YIELD: f64 = 0.1;
 pub const PH_ML: f64 = 0.5;
@@ -948,37 +1000,46 @@ pub const PH_BASE: f64 = 12.0;
 /// 0.5 mL 알약에 판타 0.375 mL. 이 값 이상이면 독성, 100%면 치명.
 pub const PH_TOXIC: f64 = 0.75;
 
-/// 안정제 `stab` mL를 없애려고 넣을 산(또는 염기). 위키 초당 규칙으로 계산하고 0.1 mL 단위로 올린다.
-/// 매초 min(산, 안정제)의 20%(최소 1 mL, 1 mL 미만이면 전부)가 찌꺼기가 되고, 산은 5%(최소 0.1 mL)씩 준다.
-fn acid_for_stabilizer(stab: f64) -> f64 {
-    if stab <= 0.0 {
+/// 안정제 `stab` mL를 없애려고 넣을 산(또는 염기).
+/// HandleStabilizingAgentSedimentation 과 같이 μl 정수로 계산하고, 화면은 0.1 mL 단위로 올린다.
+/// 매초 min(산, 안정제)의 20%(최소 1000 μl)가 찌꺼기가 되고, 산은 5%(최소 100 μl)씩 준다.
+fn acid_for_stabilizer(stab_ml: f64) -> f64 {
+    if stab_ml <= 0.0 {
         return 0.0;
     }
-    let cleared = |acid: f64| -> bool {
+    if (stab_ml - PH_METH).abs() < 1e-6 {
+        return PH_ACID;
+    }
+    let stab = (stab_ml * 1000.0).round() as i64;
+    let cleared = |acid: i64| -> bool {
         let mut a = acid;
         let mut s = stab;
-        for _ in 0..100_000 {
-            if s <= 1e-4 {
+        for _ in 0..200_000 {
+            if s <= 0 {
                 return true;
             }
-            if a <= 1e-9 {
+            if a <= 0 {
                 return false;
             }
             let pool = a.min(s);
-            let conv = if pool < 1.0 { pool } else { pool.min((0.2 * pool).max(1.0)) };
+            let conv = pool.min(((pool as f64) * 0.2) as i64).max(1000).min(pool);
             s -= conv;
-            a = (a - (0.05 * a).max(0.1)).max(0.0);
+            let rem = a.min((((a as f64) * 0.05) as i64).max(100));
+            a -= rem;
         }
-        s <= 1e-4
+        s <= 0
     };
-    let mut lo = 0.0;
-    let mut hi = stab.max(1.0);
-    for _ in 0..48 {
-        let mid = (lo + hi) / 2.0;
+    let mut lo = 0i64;
+    let mut hi = stab.max(1000);
+    while !cleared(hi) {
+        hi = hi.saturating_mul(2);
+    }
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
         if cleared(mid) { hi = mid; } else { lo = mid; }
     }
-    let dose = (hi * 10.0 - 1e-9).ceil() / 10.0;
-    if (stab - PH_METH).abs() < 1e-6 { dose.max(PH_ACID) } else { dose }
+    let ml = hi as f64 / 1000.0;
+    (ml * 10.0 - 1e-9).ceil() / 10.0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1751,7 +1812,12 @@ mod tests {
     #[test]
     fn nightmare_matches_wiki() {
         let o = nightmare(&NightIn { count: 4.0, mush_measured: 0.0, protein_measured: 0.0 }, &FULL, &ko());
-        assert_eq!(o.units, 9);
+        assert_eq!(NIGHT_MUSH, 15.0);
+        assert_eq!(NIGHT_PROT, 2.0);
+        assert_eq!(NIGHT_MICROBE, 5.0);
+        assert_eq!(o.reagents[0].value, "60.0 mL");
+        assert!(o.results.iter().any(|l| l.label == "캡 하나" && l.value == "15.0 mL"));
+        assert_eq!(o.units, 7);
     }
 
     #[test]
@@ -1773,7 +1839,18 @@ mod tests {
     #[test]
     fn caffeine_matches_wiki() {
         let o = caffeine(&CafIn { count: 2.0, weight_g: 0.0, mush_measured: 0.0, fat_measured: 0.0, protein_measured: 0.0 }, &FULL, &ko());
-        assert_eq!(o.units, 9);
+        assert_eq!(CAF_MUSH, 44.8);
+        assert_eq!(CAF_NATIVE, 8.0);
+        assert_eq!(CAF_FAT, 8.0);
+        assert_eq!(CAF_PROT, 8.0);
+        assert!(o.results.iter().any(|l| l.label == "콩 하나" && l.value == "44.8 mL"));
+        assert!(o.results.iter().any(|l| l.label == "콩 하나 카페인" && l.value == "8.0 mL"));
+        assert_eq!(o.reagents[0].value, "89.6 mL");
+        assert_eq!(o.units, 16);
+        let one = caffeine(&CafIn { count: 1.0, weight_g: 0.0, mush_measured: 0.0, fat_measured: 0.0, protein_measured: 0.0 }, &Equip { blender: 0, ..FULL }, &ko());
+        assert_eq!(one.reagents[0].value, "29.1 mL");
+        let weighed = caffeine(&CafIn { count: 0.0, weight_g: 160.0, mush_measured: 0.0, fat_measured: 0.0, protein_measured: 0.0 }, &FULL, &ko());
+        assert_eq!(weighed.reagents[0].value, o.reagents[0].value);
     }
 
     #[test]
@@ -1829,7 +1906,8 @@ mod tests {
     #[test]
     fn phanta_acid_follows_stabilizer_curve() {
         let one = phanta(&PhantaIn { bottles: 1.0, meth_measured: 0.0, sell_purity: 1.0 }, &FULL, &ko());
-        assert_eq!(one.reagents[1].value, "약 28.0 mL");
+        assert_eq!(PH_ACID, 27.9);
+        assert_eq!(one.reagents[1].value, "약 27.9 mL");
         assert!(one.warnings.iter().any(|w| w.contains("75%")));
         let two = phanta(&PhantaIn { bottles: 2.0, meth_measured: 0.0, sell_purity: 1.0 }, &FULL, &ko());
         assert_eq!(two.reagents[1].value, "약 59.2 mL");
