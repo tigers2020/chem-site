@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Probably Stolen chemistry, brewing and hydroponics calculators plus junker, aquafarmer, rat and gunsmith guides." />
+  <meta name="theme-color" content="#101417" />
+  <title>Probably Stolen · Chemistry calculator + process</title>
+  <!-- Galmuri: non-blocking so first paint is not gated on the CDN -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.38.1/dist/galmuri.css" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.38.1/dist/galmuri.css" /></noscript>
+  <link rel="preload" as="image" href="game/hero.webp" type="image/webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="game/logo.webp" type="image/webp" fetchpriority="high" />
+  <link data-trunk rel="css" href="style.css" />
+  <link data-trunk rel="copy-dir" href="game" data-target-path="game" />
+  <link data-trunk rel="rust"
+        data-wasm-opt="z"
+        data-wasm-opt-params="--enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals --enable-reference-types --enable-multivalue" />
+</head>
+<body></body>
+</html>
+
