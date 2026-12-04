@@ -166,7 +166,7 @@ fn App() -> impl IntoView {
                     ))}</p>
                     <div class="home-links">
                         <button class="home-link chem" type="button" on:click=move |_| go(Section::Chem)>
-                            <img class="px home-ico" src="game/chemist.png" width="40" height="40" alt="" />
+                            <img class="px home-ico wide" src="game/chemist.png" width="56" height="40" alt="" />
                             <span class="home-text">
                                 <span class="home-title">{move || tx.with(|t| t.s("화학 계산기", "Chemistry calculator"))}</span>
                                 <span class="home-copy">{move || tx.with(|t| t.s(
@@ -175,14 +175,14 @@ fn App() -> impl IntoView {
                                 ))}</span>
                             </span>
                             <span class="home-thumbs" aria-hidden="true">
-                                <img class="px" src="game/dream-dust.png" width="24" height="24" alt="" />
-                                <img class="px" src="game/nightmare-dust.png" width="24" height="24" alt="" />
-                                <img class="px" src="game/caffeine.png" width="24" height="24" alt="" />
-                                <img class="px" src="game/phanta.png" width="24" height="24" alt="" />
+                                <img class="px" src="game/vial-dream.png" width="28" height="28" alt="" />
+                                <img class="px" src="game/vial-nightmare.png" width="28" height="28" alt="" />
+                                <img class="px" src="game/vial-caffeine.png" width="28" height="28" alt="" />
+                                <img class="px" src="game/vial-phanta.png" width="28" height="28" alt="" />
                             </span>
                         </button>
                         <button class="home-link brew" type="button" on:click=move |_| go(Section::Brew)>
-                            <img class="px home-ico" src="game/wine-berry.png" width="40" height="40" alt="" />
+                            <img class="px home-ico berry" src="game/wine-berry.png" width="48" height="48" alt="" />
                             <span class="home-text">
                                 <span class="home-title">{move || tx.with(|t| t.s("양조", "Brewing"))}</span>
                                 <span class="home-copy">{move || tx.with(|t| t.s(
@@ -190,7 +190,7 @@ fn App() -> impl IntoView {
                                     "Grade and expected profit by yeast from berries, water and aging.",
                                 ))}</span>
                             </span>
-                            <img class="px home-side" src="game/yeast.png" width="28" height="56" alt="" />
+                            <img class="px home-side" src="game/yeast.png" width="32" height="32" alt="" />
                         </button>
                         <button class="home-link grow" type="button" on:click=move |_| go(Section::Grow)>
                             <img class="px home-ico" src="game/hydroponic.png" width="40" height="52" alt="" />
@@ -212,8 +212,9 @@ fn App() -> impl IntoView {
         {move || seen_chem.get().then(|| view! {
         <header>
             <div class="title-row">
-                <img class="px title-ico" src="game/chem-finisher.png" width="48" height="48" alt="" />
+                <img class="px title-ico wide" src="game/chemist.png" width="72" height="48" alt="" />
                 <h1>{move || tx.with(|t| t.s("화학", "Chemistry"))}</h1>
+                <img class="px title-scan" src="game/chem-scan.png" width="72" height="120" alt="" />
             </div>
         </header>
 
@@ -773,7 +774,7 @@ fn BrewPage() -> impl IntoView {
             <section class="board">
                 <header class="board-head">
                     <div class="board-title">
-                        <img class="px board-ico" src="game/yeast.png" width="28" height="56" alt="" />
+                        <img class="px board-ico berry" src="game/wine-berry.png" width="48" height="48" alt="" />
                         <h2>{move || {
                             let i = chosen.get().unwrap_or_else(|| rows.with(|r| best_brew(r)));
                             tx.with(|t| yeast_name(t, i))

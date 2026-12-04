@@ -76,7 +76,7 @@ nav.tabs button {
   transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease), transform 120ms var(--ease);
 }
 .nav-ico, .tab-ico { width: 18px; height: 18px; }
-.tab-ico { width: 22px; height: 22px; }
+.tab-ico { width: 28px; height: 28px; }
 .site-nav button:hover,
 nav.tabs button:hover { color: var(--mint); border-color: var(--cyan); }
 .site-nav button:active,
@@ -135,6 +135,8 @@ nav.tabs button.active { background: var(--plate); color: var(--mint); border-co
 }
 .home-link:hover { border-color: var(--cyan); background: color-mix(in srgb, var(--panel) 96%, transparent); }
 .home-ico { width: 40px; height: 40px; }
+.home-ico.wide { width: 56px; height: 40px; }
+.home-ico.berry { width: 48px; height: 48px; image-rendering: auto; }
 .home-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .home-title {
   font-family: var(--ui); font-size: 18px; font-weight: 400; color: var(--mint);
@@ -237,15 +239,21 @@ nav.tabs button.help-tab { margin-left: auto; }
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 14px; background: var(--plate); border: 1px solid var(--cyan);
 }
-.product-ico { width: 40px; height: 40px; }
+.product-ico { width: 48px; height: 48px; }
 .product-head h2 {
   margin: 0; font-family: var(--ui); font-size: 16px; font-weight: 400; color: var(--mint);
   -webkit-font-smoothing: none;
 }
 .title-ico { width: 48px; height: 48px; }
+.title-ico.wide { width: 72px; height: 48px; }
+.title-scan {
+  margin-left: auto; width: 72px; height: 120px; opacity: 0.9;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
+}
 .board-title { display: flex; align-items: center; gap: 10px; }
 .board-ico { width: 28px; height: auto; }
 .board-ico.tall { width: 28px; height: 36px; }
+.board-ico.berry { width: 48px; height: 48px; image-rendering: auto; }
 .reset {
   margin-left: auto; background: transparent; border: 1px solid var(--cyan); color: var(--mint);
   border-radius: 0; min-height: 32px; padding: 4px 8px;
