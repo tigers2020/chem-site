@@ -108,15 +108,41 @@ const FISH_CARDS: &[FishCard] = &[
 #[component]
 fn FishRoster() -> impl IntoView {
     let tx = use_tx();
+    // Details sit under the grid so they never clip off-screen.
+    let active = RwSignal::new(0usize);
     view! {
         <section class="panel fish-roster">
-            <h3>{move || tx.with(|t| t.s("물고기 · 호버로 상세", "Fish · hover for details"))}</h3>
+            <h3>{move || tx.with(|t| t.s("물고기 · 올려서 상세", "Fish · hover for details"))}</h3>
             <p class="panel-help">{move || tx.with(|t| t.s(
-                "아이콘에 마우스를 올리거나 키보드로 포커스하면 먹이·성장·주의사항이 나옵니다.",
-                "Hover or focus an icon to see diet, growth and notes.",
+                "아이콘에 마우스를 올리거나 탭/포커스하면, 아래 칸에 먹이·성장·주의사항이 나옵니다.",
+                "Hover, tap or focus an icon — diet, growth and notes appear in the panel below.",
             ))}</p>
             <div class="fish-grid" role="list">
-                {FISH_CARDS.iter().map(|fish| {
+                {FISH_CARDS.iter().enumerate().map(|(i, fish)| {
+                    let icon = fish.icon;
+                    let name = fish.name;
+                    let diet = fish.diet;
+                    view! {
+                        <button
+                            type="button"
+                            class="fish-item"
+                            class:on=move || active.get() == i
+                            role="listitem"
+                            on:mouseenter=move |_| active.set(i)
+                            on:focus=move |_| active.set(i)
+                            on:click=move |_| active.set(i)
+                        >
+                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
+                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
+                            <span class="fish-diet">{move || tx.with(|t| diet(t))}</span>
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="fish-detail" aria-live="polite">
+                {move || {
+                    let i = active.get().min(FISH_CARDS.len().saturating_sub(1));
+                    let fish = &FISH_CARDS[i];
                     let icon = fish.icon;
                     let name = fish.name;
                     let diet = fish.diet;
@@ -124,39 +150,34 @@ fn FishRoster() -> impl IntoView {
                     let notes = fish.notes;
                     let feeds = fish.feeds;
                     view! {
-                        <div class="fish-item" role="listitem" tabindex="0">
-                            <img class="px fish-ico" src=icon width="88" height="50" alt="" />
-                            <span class="fish-name">{move || tx.with(|t| name(t))}</span>
-                            <span class="fish-diet">{move || tx.with(|t| diet(t))}</span>
-                            <div class="fish-pop" role="tooltip">
-                                <div class="fish-pop-head">
-                                    <img class="px" src=icon width="96" height="54" alt="" />
-                                    <div>
-                                        <b>{move || tx.with(|t| name(t))}</b>
-                                        <span>{move || tx.with(|t| diet(t))}</span>
-                                    </div>
+                        <div class="fish-detail-inner">
+                            <div class="fish-pop-head">
+                                <img class="px" src=icon width="112" height="63" alt="" />
+                                <div>
+                                    <b>{move || tx.with(|t| name(t))}</b>
+                                    <span>{move || tx.with(|t| diet(t))}</span>
                                 </div>
-                                <p class="fish-pop-line">{move || tx.with(|t| adult(t))}</p>
-                                <div class="fish-feeds">
-                                    <span class="fish-feeds-lab">{move || tx.with(|t| t.s("먹이", "Feed"))}</span>
-                                    <div class="fish-feed-row">
-                                        {feeds.iter().map(|f| {
-                                            let src = f.src;
-                                            let label = f.label;
-                                            view! {
-                                                <span class="fish-feed">
-                                                    <img class="px" src=src width="36" height="28" alt="" />
-                                                    <span>{move || tx.with(|t| label(t))}</span>
-                                                </span>
-                                            }
-                                        }).collect_view()}
-                                    </div>
-                                </div>
-                                <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
                             </div>
+                            <p class="fish-pop-line">{move || tx.with(|t| adult(t))}</p>
+                            <div class="fish-feeds">
+                                <span class="fish-feeds-lab">{move || tx.with(|t| t.s("먹이", "Feed"))}</span>
+                                <div class="fish-feed-row">
+                                    {feeds.iter().map(|f| {
+                                        let src = f.src;
+                                        let label = f.label;
+                                        view! {
+                                            <span class="fish-feed">
+                                                <img class="px" src=src width="36" height="28" alt="" />
+                                                <span>{move || tx.with(|t| label(t))}</span>
+                                            </span>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
+                            <p class="fish-pop-note">{move || tx.with(|t| notes(t))}</p>
                         </div>
                     }
-                }).collect_view()}
+                }}
             </div>
         </section>
     }
